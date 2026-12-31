@@ -1,0 +1,8 @@
+process.chdir(require('node:path').resolve(__dirname, '../src'));
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+let html=fs.readFileSync('../dist/game.html','utf8');
+let files='core handling physics pass tracks traffic trial locale render cars districts signs landscape scenery effects world ui tuning options flow input controller devices hud audio main'.split(' '),code=files.map(n=>fs.readFileSync(n+'.js','utf8')).join('\n');
+assert(html.includes(code.replace('BUILD_REPORT',()=>fs.existsSync('report.txt')?fs.readFileSync('report.txt','utf8'):'检测中')));assert(fs.readdirSync('../dist').length==1);
+const elements={},store={},calls=[],binds={},get=k=>elements[k]??={textContent:'',innerHTML:'',style:{},value:'',open:false,append(){},blur(){},close(){this.open=false},showModal(){this.open=true},querySelector:()=>null,querySelectorAll:()=>[],getContext:()=>new Proxy({},{get:(obj,k)=>()=>{}}),addEventListener(k,fn){binds[k]=fn}};
+const env={assert,console,window:{addEventListener(){}},document:{getElementById:get,addEventListener(){},documentElement:{style:{setProperty(){}}}},localStorage:{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},get,binds,store,navigator:{maxTouchPoints:0},setTimeout:()=>{},clearTimeout(){},performance,matchMedia:()=>({matches:false}),requestAnimationFrame:()=>{},innerWidth:1280,innerHeight:720,devicePixelRatio:1};
+vm.runInNewContext(code.replace(/init\(\);\s*$/,'')+'\n'+(process.argv.includes('--devices')?fs.readFileSync('../tests/checks.cjs','utf8').split("test('PWR-")[0]:fs.readFileSync('../tests/checks.cjs','utf8'))+'\n'+fs.readFileSync('../tests/language-test.cjs','utf8')+'\n'+fs.readFileSync('../tests/device-test.cjs','utf8')+'\n'+fs.readFileSync('../tests/test16.cjs','utf8'),env)
