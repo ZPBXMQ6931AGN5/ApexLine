@@ -334,7 +334,10 @@ test('v1.4 traffic, time targets, both classes, replay persistence and one payou
   r.me.inp.gas=1;r.penalty=penalty;
   for(let k=0;k<44000&&!r.over;k++)tick(r);
   assert.equal(r.over,'finish');assert.equal(r.field.length,1);assert.equal(r.police.length,0);
-  assert.equal(r.open,!!open);if(open)assert(r.passes>0);
+  assert.equal(r.open,!!open);
+  // The driver can stay behind slower traffic for the whole stage.
+  // A deliberate clean pass and a same-lane approach are checked separately.
+  if(open){assert(!r.me.damage.body);assert(r.passes>0||r.me.guide.lead)}
   finish();assert(save.points===initial+result.points&&result.points>0);
   assert.equal(save.points-initial,Object.values(result.items).reduce((a,b)=>a+b));
   let p=save.points;finish();assert.equal(p,save.points);assert.deepEqual(car().damage,{});

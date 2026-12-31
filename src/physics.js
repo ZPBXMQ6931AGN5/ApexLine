@@ -1,9 +1,9 @@
 // PHY / DMG / CTL — SI units, road-aligned coordinates, 100 Hz
 const emptyInput=()=>({gas:0,brake:0,steer:0,hand:0,nos:0,clutch:0,full:0});
 function driver(c,a={...assists},s=0,x=0){
- const q=config(c);return {q,c,a,s,x,branch:0,join:0,metres:0,prevS:s,prevX:x,h:0,prevH:0,slide:slideState(),v:0,u:0,yaw:0,ax:0,ay:0,pitch:0,roll:0,steer:0,
+ const q=config(c);return {q,c,a,s,x,branch:0,join:0,metres:0,prevS:s,prevX:x,h:0,prevH:0,slide:slideState(),guide:guidance(),v:0,u:0,yaw:0,ax:0,ay:0,pitch:0,roll:0,steer:0,
  rpm:q.e.idle||0,n:q.mt?0:q.g.eDrive&&a.autoShift?2:1,fromN:0,mode:q.mt?'N':'D',gearT:0,gearHold:0,nitro:q.nos?.duration||0,spray:0,retard:0,downforce:0,fade:1,clSlip:0,clTemp:36,cv:q.t.ratios[0],cl:0,stall:false,stallT:0,boost:0,
- gas:0,brake:0,launch:false,temp:q.ev?30:76,bt:26,et:29,bTemp:35,soc:1,regen:0,torque:0,slip:0,
+ gas:0,brake:0,launch:false,temp:q.ev?30:76,bt:26,et:29,bTemp:35,soc:1,regen:0,torque:0,slip:0,spinSlip:0,
  wheels:Array.from({length:4},()=>({rot:0,omega:0,z:0,dz:0,slip:0,angle:0,load:0})),
  startWear:{...c.damage},damage:{...c.damage},alert:'',alertT:0,impact:0,clean:true,stuck:0,lap:0,cp:1,lastLap:0,fast:Infinity,finished:false,done:Infinity,limp:false,alive:true,record:[],passes:new Set(),overtakes:0,grace:0,bump:0,rot:0,prevRot:0,inp:emptyInput()}
 }
@@ -57,9 +57,16 @@ function selectGear(b,key){
  b.fromN=b.n;b.n=n;b.gearT=g.shift;b.gearHold=.6;
  if(mt)b.mode=n==0?'N':n<0?'R':'MT'
 }
-function respawn(b){
+function resetHandling(b){
+ let {total,best,caught}=b.slide;
+ b.slide=Object.assign(slideState(),{total,best,caught});
+ b.guide=guidance();b.spinSlip=b.slip=b.squeal=b.gas=b.brake=0
+}
+function respawn(b,road){
  if(b.pitting||!b.alive)return;
- Object.assign(b,{slide:Object.assign(slideState(),{total:b.slide.total,best:b.slide.best,caught:b.slide.caught}),x:0,u:0,v:0,h:0,prevH:0,prevX:0,prevS:b.s,yaw:0,steer:0,stall:false,stallT:0,n:b.q.mt?0:b.q.g.eDrive&&b.a.autoShift?2:1,gearHold:0,gearT:0,fromN:0,mode:b.q.mt?'N':'D',rpm:b.q.e.idle||0,grace:2,stuck:0,clean:false});
+ let x=resetLine(road,b);
+ resetHandling(b);
+ Object.assign(b,{bump:0,impact:0,x,u:0,v:0,h:0,prevH:0,prevX:x,prevS:b.s,yaw:0,steer:0,stall:false,stallT:0,n:b.q.mt?0:b.q.g.eDrive&&b.a.autoShift?2:1,gearHold:0,gearT:0,fromN:0,mode:b.q.mt?'N':'D',rpm:b.q.e.idle||0,grace:2,stuck:0,clean:false});
  for(let w of b.wheels)w.omega=0
 }
 function pedal(i,base){return i.brake?[0,i.full?1:base]:[i.gas?(i.full?1:base):0,0]}
@@ -171,7 +178,7 @@ function spin(b,dt){
  if(!ev&&engaged)tr*=manual?1:max(.58,b.cl);
  let effGear=gearEfficiency(g,b.n);
  if(g.eDrive&&a.tcs&&b.motorGrip>0)tr=min(tr,b.motorGrip*(sport?1.015:.996)*q.r/(ratio*effGear));
- if(a.tcs&&b.slip>(ev&&sport?.21:.14))tr*=sat(1-(b.slip-.13)*1.2,.36,1);
+ if(a.tcs&&b.spinSlip>(ev&&sport?.21:.14))tr*=sat(1-(b.spinSlip-.13)*1.2,.36,1);
  b.torque=tr;
  let force=tr*ratio*effGear/q.r*(reverse?-1:1);
  if(ev){
@@ -209,33 +216,12 @@ function step(b,road=straight,dt=DT){
  b.alertT-=dt;b.impact=max(0,b.impact-26*dt);b.grace-=dt;
  let p=road.sample(b.s,b.branch),v=abs(b.v),off=max(0,abs(b.x)-(p.w||road.width)-(b.x>0?p.R||0:p.L||0)+.85),skin=roadSkin[p.skin||0],rough=(off>0?1:road.rough+skin[3]),
     limit=.56/(1+v*v*.0052);
- let drift=beginSlide(b,dt),brake=i.brake;
- if(a.brake&&road!==straight&&!i.hand&&!drift.tail){
-  // Account for energy gained on the descent to each braking target. Sample
-  // more of the approach where a downhill bend is hidden behind a crest.
-  let mountain=!!hillProfiles[road.id];
-  for(let j=0;j<(mountain?7:4);j++){
-   let ds=j*v*(mountain?.51:.65),o=road.sample(b.s+ds,b.branch),k=abs(o.k);
-   let target=(7.4-1.19*ease((k-.008)/.009))*(1-.14*(b.flowRisk||0));
-   let fall=mountain?min(0,o.y-p.y):0;
-   let reserve=ds*(mountain?10.77*road.mu:7/.65)+19.62*fall;
-   let safe=sqrt(target*road.mu*roadSkin[o.skin||0][2]/max(.0001,k)+max(0,reserve));
-   brake=max(brake,sat((v-safe)*.32))
-  }
- }
- b.gas=brake||!i.gas?0:i.gas===1?1:near(b.gas,i.gas,dt*11);
+ let drift=beginSlide(b,dt),safe=speedAid(b,road,p,dt);
+ let brake=max(i.brake,b.guide.braking),gas=i.gas*sat((safe-b.v+.25)/1.3);
+ b.gas=brake||!gas?0:gas===1?1:near(b.gas,gas,dt*11);
  b.brake=!brake?0:brake===1?1:near(b.brake,brake,dt*11);
- let steer=i.steer;
- if(a.steer&&!i.hand&&!drift.factor&&abs(steer)<.015&&v>1&&b.v>0){
-  let center=b.flowBias||0;
-  if(p.apron&&p.apron.side*b.x>p.w+.25)center=p.apron.side*(p.w+verge+p.apron.extra*.5)*(p.L+p.R)/p.apron.extra;
-  let ahead=road.sample(b.s+v*.37,b.branch);
-  let help=(p.k*.52+ahead.k*.48)*f.wb*1.16-b.h*.57-(b.x-center)*(.008+.011*(b.flowRisk||0));
-  let lock=.36+.19*ease((abs(p.k)-.008)/.009);
-  steer=sat(help/(min(.56,limit)*15/t.steer),-lock,lock)
- }
- let target=slideSteer(b,steer*min(.56,limit)*15/t.steer,v);
- b.steer=near(b.steer,target,dt*(.83+abs(target)*2.9+drift.factor*.85)*(b.sens||1));
+ let target=slideSteer(b,steerAid(b,road,p,limit*15/t.steer,dt),v);
+ b.steer=near(b.steer,target,dt*(.83+abs(target)*2.9+drift.factor*(a.esc?.57:.94+sat(-i.steer*drift.side)*1.3))*(b.sens||1));
  if(d.sus>65)b.steer=sat(b.steer+.005,-.6,.6);
  b.grade=p.grade;
  b.downforce=.612*q.wing*v*v;
@@ -251,7 +237,7 @@ function step(b,road=straight,dt=DT){
   let capacity=min(q.front>0?front/q.front:Infinity,q.front<1?(1-front)/(1-q.front):Infinity);
   b.motorGrip=capacity*weight*grip
  }
- let force=spin(b,dt),dx=0,dy=0,moment=0,slip=0;
+ let force=spin(b,dt),dx=0,dy=0,moment=0,slip=0,spinSlip=0;
  let loadShift=b.ay*cg/15.4,steered=b.steer, wheelSpin=0;
  for(let j=0;j<4;j++){
   let fore=j<2,side=j%2?1:-1,w=b.wheels[j],z=(fore?.49:-.51)*f.wb,x=side*.78,
@@ -273,12 +259,14 @@ function step(b,road=straight,dt=DT){
   w.omega=long/q.r+mix(w.omega-long/q.r,(linear*.105*norm+error*.002)/q.r,min(1,dt*42));
   if(braking>gripLimit*1.15&&abs(long)>.1&&!a.abs||!fore&&drift.lock>.68)w.omega=0;
   w.slip=(w.omega*q.r-long)/norm;w.angle=atan2(lat,norm);w.rot+=dt*w.omega;
+  // Handbrake lock is not driven-wheel spin. Keep it in the tyre telemetry only.
+  if(share>0&&(fore||!drift.lock))spinSlip=max(spinSlip,w.slip*(b.n<0?-1:1));
   slip=max(slip,abs(w.slip));wheelSpin=max(wheelSpin,abs(w.angle));
   let fx=sat(spinTarget,-gripLimit,gripLimit)*(1-sat((abs(w.slip)-.16)*.27,0,.23)),
     fy=-w.angle*gripLimit*9.9*f.rig*sat(norm/4,.2,1);
   fy=sat(fy,-abs(lat)*m*.167/dt,abs(lat)*m*.167/dt);
   let ellipse=max(1,hypot(fx,fy)/gripLimit);fx/=ellipse;fy/=ellipse;
-  if(!fore&&(drift.lock||drift.factor))fy*=1-max(.92*drift.lock,(a.esc?.24:.07)*drift.factor*drift.tail);
+  if(!fore&&(drift.lock||drift.factor))fy*=1-mix((a.esc?.31:.14)*drift.factor*drift.tail,.91,ease(drift.lock));
   let L=fx*co-fy*si,B=fy*co+fx*si;dx+=L;dy+=B;moment+=B*z-L*x
  }
  // Rotor temperature from the friction brakes' work. Airflow cools the rotors
@@ -287,7 +275,7 @@ function step(b,road=straight,dt=DT){
  b.bTemp+=dt*(heat-(b.bTemp-30)*(.006+v*.00029)*(raceBrakes?1.45:1));
  if(heat>0)harm(b,'brk',dt*heat*(.0026+.026*hotBrake));
  if(v>4)harm(b,'tyre',dt*v*(.00018+.00020*sat(abs(b.ay)/9)+.00047*sat(wheelSpin*6))*(t.rubber==1?1.24:1));
- b.slip=slip;b.squeal=max(slip,wheelSpin*1.45);
+ b.slip=slip;b.spinSlip=spinSlip;b.squeal=max(slip,wheelSpin*1.45);
  if(b.squeal>.3&&v>4)harm(b,'tyre',dt*min(.52,b.squeal*.14));
  if(off>0&&v>6){
   b.clean=false;harm(b,'sus',dt*((off>.75?.52:.13)+max(0,110-t.ride)*.022));harm(b,'tyre',dt*.12)
@@ -299,7 +287,7 @@ function step(b,road=straight,dt=DT){
  dx+=weight*camber*sin(b.h);dy+=weight*(camber*cos(b.h)+p.grade*sin(b.h));
  b.surface=p.skin||0;
  b.ax=mix(b.ax,dx/m,.16);b.ay=mix(b.ay,dy/m,.16);
- b.yaw+=dt*(moment/(m*f.wb*f.wb*.218)-b.yaw*(a.esc?1.25-drift.factor*.99:.2)+slideAssist(b,v,grip));
+ b.yaw+=dt*(moment/(m*f.wb*f.wb*.218)-b.yaw*(a.esc?1.25-drift.factor*.55:.2+drift.factor*.5)+slideAssist(b,v,grip));
  if(a.esc){let cap=12/max(4,v)+drift.factor*.83;b.yaw=near(b.yaw,sat(b.yaw,-cap,cap),dt*2.2)}
  b.yaw=sat(b.yaw,-2.4,2.4);
  let oldV=b.v;

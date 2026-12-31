@@ -541,7 +541,7 @@ function togglePit(){
 }
 function startService(r,b){
  // The service bay is off the racing line. Rejoin with a short grace period.
- b.pitting=10;b.stops=(b.stops||0)+1;b.v=b.u=b.yaw=b.prevH=b.h=b.steer=0;
+ resetHandling(b);b.pitting=10;b.stops=(b.stops||0)+1;b.v=b.u=b.yaw=b.prevH=b.h=b.steer=0;
  b.prevX=b.x=r.road.sample(b.s).w-.36;b.inp=emptyInput();
  if(b===r.me)r.pitCall=false
 }
@@ -588,7 +588,8 @@ function barrierLine(z,ds){
 function raceCreate(c,id,mode,diff,mobile=false,aid=assists,run=0,flow=mode=='pass'?opts.hillTraffic:mode=='practice'?opts.practiceTraffic:1){
  let hill=mode=='pass',drag=mode=='drag';if(drag)id=0;
  let road=eventRoad(id,mode,run),practice=hill||mode=='practice'||mode=='school',bots=practice?0:drag?1:mobile?4:5+floor(diff/2),start=drag?0:-6-floor(bots/2)*12;
- let me=driver(c,{...aid},practice?road.start:start,practice?0:drag?-3.55:bots%2?2.55:-2.55);
+ let me=driver(c,{...aid},practice?road.start:start,practice?0:drag?-3.55:bots%2||twoWay(road.id)?2.55:-2.55);
+ if(hill||mode=='practice')me.x=me.prevX=resetLine(road,me);
  me.kind='me';me.name='你';let field=[me],all=[me];
  const rating=bots?peak(me.q).kw*1000/me.q.mass:0;
  function spawn(kind,j,s,x,frame,eng,paint){
@@ -615,7 +616,7 @@ function raceCreate(c,id,mode,diff,mobile=false,aid=assists,run=0,flow=mode=='pa
   }
  }
  let r={id,road,mode,variant:run,diff,practice,blocks,me,field,all,traffic,drivers:all.slice(),police,time:0,heat:0,busted:0,pass:0,countdown:mode=='school'?0:3.45,over:'',pos:field.length,delta:null,penalty:0};
- if(drag){r.drag={vmax:0};me.flowBias=me.lane=-3.55}
+ if(drag){r.drag={vmax:0};me.lane=-3.55}
  r.open=!!(id&&flow&&mode!='school');r.passes=0;
  if(r.open)fillTraffic(r,spawn);
  if(hill)startTrial(r);
@@ -745,7 +746,7 @@ function tick(r){
    block.broken=true;hit(b,abs(b.v)*.46,0,true);b.v*=.46;b.u-=block.side*1.4;
    warn(b,'撞上路障 · 请从空隙通过',2)
   }
-  if(b.s< -road.len*.4){b.s=-road.len*.4;respawn(b)}
+  if(b.s< -road.len*.4){b.s=-road.len*.4;respawn(b,road)}
  }
  if(r.open)moveTraffic(r);
  for(let i=0;i<all.length;i++)for(let j=0;j<min(i,r.drivers.length);j++){
@@ -753,7 +754,7 @@ function tick(r){
   let ds=b.s-a.s;ds-=round(ds/road.len)*road.len;
   if(abs(ds)<6.6&&a.branch==b.branch)bump(a,b,a.branch?ds*road.sample(a.s,a.branch).m:ds,r.time)
  }
- if(r.open)trafficPasses(r);
+ if(r.open||me.a.brake)trafficPasses(r);
  if(r.trial)recordTrial(r);
  if(typeof recordSlide=="function")recordSlide(r);
  for(let b of field){

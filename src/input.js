@@ -36,7 +36,7 @@ function touching(k,skip){
 }
 function resetAction(long){
  if(!race||race.me.pitting)return;let b=race.me;
- if(long){respawn(b);race.penalty+=3;warn(b,'车辆已复位 · +3 秒')}
+ if(long){respawn(b,race.road);race.penalty+=3;warn(b,'车辆已复位 · +3 秒')}
  else{
   if(b.stall){b.stall=false;b.stallT=0;b.rpm=b.q.e.idle;b.n=0;b.mode='N';b.gearT=0;warn(b,'重新点火 · 空挡')}
   else if(b.q.ev)warn(b,'电驱系统就绪');

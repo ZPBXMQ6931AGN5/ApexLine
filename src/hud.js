@@ -7,6 +7,22 @@ const accent='#ff6c30',dim='#acbed0',mint='#6bf0d8',orange='#ffab5d',ink='rgba(7
 function rect(x,y,w,h,c=ink){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
 function dotAt(x,y,r,col){ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill()}
 function arc(x,y,r,a,b,l,col){ctx.strokeStyle=col;ctx.lineWidth=l;ctx.beginPath();ctx.arc(x,y,r,a,b);ctx.stroke()}
+function aidStrip(b,y){
+ let g=b.guide,active=['abs','tcs','esc'].filter(k=>b.a[k]).map(k=>k.toUpperCase());
+ if(b.a.brake)active.push(L('制动','BRAKE'));
+ let status='',color=dim;
+ if(b.a.steer){
+  if(g.state=='lane'){status=L('车道 ','Lane ')+g.number+'/'+g.count;color=mint}
+  else if(g.state=='ramp'){status=L('匝道','Ramp');color=mint}
+  else if(g.state=='manual')status=L('手动转向','Manual');
+  else if(g.state=='slide')status=L('车道暂停','Suspended');
+  else if(g.state=='opposite'){status=L('对向车道','Oncoming');color=orange}
+  else status=L('车道待命','Standby')
+ }
+ if(g.braking>.025){status=g.follow?L('跟车减速','Following'):L('弯前减速','Braking');color=orange}
+ hudText(active.join('  ')||(!status?'辅助关闭':''),12,y,12,dim,'left','bold',136);
+ hudText(status,240,y,12,color,'right','bold',89)
+}
 function miniMap(r,x,y,size){
  if(opts.map==2)return;
  let road=r.road,pts=road.line,a=road.sample(r.me.s,r.me.branch),rot=opts.map==1?-a.h-r.me.h:0;
@@ -295,11 +311,11 @@ function hudDraw(r){
  rect(0,0,255,small?99:113);
  let values=[[b.gas,'油门',mint],[b.brake,'刹车',accent],...(q.mt?[[b.inp.clutch,'离合','#cab6ff']]:[])];
  values.forEach(([v,k,color],i)=>{let y=17+i*21;hudText(k,13,y,13,dim,'left','bold',45);rect(61,y-4,128,8,'#566172');rect(61,y-4,v*128,8,color);hudText(round(v*100)+'%',237,y,13,'white','right')});
- let by=q.mt?81:63;
+ let by=q.mt?(small?75:81):63;
  hudText((q.ev?L('电池 ','Batt ')+round(b.bt):'水温 '+round(b.temp))+'°C',12,by,14,warnHeat?orange:'white','left','bold',76);
  hudText('损伤 '+round(dmg)+'%',124,by,14,dmg>50?orange:'white','center');
  hudText(q.ev?'回收 '+round(b.regen)+' kW':b.retard>.1?L('发动机制动 ','Overrun ')+round(b.retard)+' kW':q.e.turbo?(b.boost*1.15).toFixed(1)+' bar':round(b.torque)+' Nm',240,by,14,'white','right','bold',89);
- hudText(['abs','tcs','esc','steer','brake'].filter(k=>b.a[k]).map(k=>({steer:'转向',brake:'制动'})[k]||k.toUpperCase()).join('  ')||'辅助关闭',12,by+19,12,dim);
+ aidStrip(b,by+(small?16:19));
  ctx.restore();
  if(opts.tel){
   let tx=x,ty=heatY+(r.police.length?48:5);rect(tx,ty,259,169);

@@ -1,10 +1,18 @@
 # 弧线竞速 · APEX LINE
 
-**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.6.0/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
+**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.6.1/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
 
 在跨海大桥上寻找超车机会，在山路连续发卡弯前降挡，或用同一辆车跑一场五圈耐力赛。游戏包含 16 条赛道和 30 条支路，支持中文和英文，可用键盘、触屏或手柄驾驶。
 
 A browser racing game with vehicle tuning, mountain time trials, endurance and drag racing. Choose **English** in the top bar. The online game and the standalone HTML use the same build. No installation or external assets are required to play.
+
+## v1.6.1 驾驶变化
+
+- **转向辅助**按地面标线保持当前车道。手动转向时你有优先权，变道后松开方向就会保持新车道。左下角显示车道编号和接管状态。驶入对向车道时需要自己控制方向。
+- **刹车辅助**在入弯和接近同车道慢车时减速。即使全部辅助开启，仍由你给油、变道、超车、选择支路和避障。车辆不会自行绕过路障或躲避迎面来车。
+- **手刹漂移**时暂停车道保持。入弯打方向并短拉手刹，松手刹后轻补油，短按反方向收住车尾。关闭车身稳定系统后需要自己控制反打量。可以在驾驶学校第七课练习。
+
+Steer to override lane keeping and release to hold the new lane. Brake assist slows for bends and slower traffic in your lane. You control the throttle, passing and hazard avoidance. Tap the handbrake to initiate a slide, then use throttle and countersteer to manage the exit.
 
 ## 开始驾驶
 
@@ -60,7 +68,7 @@ npm run grid -- 2 8 12
 | `src/audio/loop.mp3` | 游戏配乐，由 Sound 生成 |
 | `build.cjs`、`tests/` | 单文件打包和测试 |
 
-`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.6.0](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.6.0) 的 `game.html` 内容一致。
+`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.6.1](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.6.1) 的 `game.html` 内容一致。
 
 ## 使用许可
 

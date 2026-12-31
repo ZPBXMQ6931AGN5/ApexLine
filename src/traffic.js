@@ -86,15 +86,16 @@ function moveTraffic(r){
  }
 }
 function trafficPasses(r){
- let b=r.me,front=null,nearest=Infinity,left=0,right=0;
+ let b=r.me,front=null,nearest=Infinity,lead=null;
  for(let o of r.traffic){
   let gap=roadGap(b.s,o.s,r.road.len);
-  if(abs(gap)>110||b.branch||b.v<3||abs(b.h)>1.25){o.approach=false;o.touched=false;continue}
-  if(gap> -6&&abs(o.x)<3.6){
-   let closing=max(7,b.v-o.v*o.dir);
-   let near=sat(1.85-gap/closing)*sat((3.65-abs(o.x))/.6);
-   if(o.x<0)left=max(left,near);else right=max(right,near)
+  if(!b.branch&&b.v>=0&&abs(b.h)<.75&&o.dir>0&&gap>0&&gap<max(110,b.v*5)&&(!lead||gap<lead.gap)){
+   // Compare positions at the same cross-section. A lane can end between
+   // the two cars, long before the current x coordinates would overlap.
+   let path=b.guide.state=='lane'?lanePoint(laneFrame(r.road.sample(o.s)),b.guide.slot):b.x;
+   if(min(abs(o.x-b.x),abs(o.x-path))<2.23)lead={gap,v:o.v}
   }
+  if(abs(gap)>110||b.branch||b.v<3||abs(b.h)>1.25){o.approach=false;o.touched=false;continue}
   if(gap>3&&gap<nearest&&gap<max(24,(b.v-o.dir*o.v)*2.75)&&abs(b.x-o.x)<2.34){
    front=o;nearest=gap
   }
@@ -106,7 +107,17 @@ function trafficPasses(r){
    r.passes++;r.passAt=r.time
   }
  }
+ if(b.a.brake&&b.v>=0&&abs(b.h)<.75){
+  // Slower racers and stopped cars can also occupy the player's lane.
+  // Ignore cars on a different route, passing alongside or leaving the pits.
+  for(let o of r.field){
+   if(o===b||o.branch!==b.branch||o.finished||o.removed||o.pitting||abs(o.x-b.x)>2.12)continue;
+   let gap=roadGap(b.s,o.s,r.road.len);
+   if(gap<=0||gap>=max(110,b.v*5)||lead&&lead.gap<=gap)continue;
+   if(b.branch)gap=r.road.distance(b.s,b.s+gap,b.branch);
+   lead={gap,v:max(0,o.v*cos(o.h)-o.u*sin(o.h))}
+  }
+ }
  r.hazard=front?{distance:nearest,opposite:front.dir<0,side:front.side}:null
- b.flowBias=near(b.flowBias||0,(left-right)*1.06,DT*2.6);
- b.flowRisk=near(b.flowRisk||0,max(left,right),DT*2.6)
+ b.guide.lead=lead
 }
