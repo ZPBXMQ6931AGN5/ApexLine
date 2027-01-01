@@ -81,7 +81,7 @@ function awardTrial(r){
  return {items,points,rank,record}
 }
 function trafficLabel(id){
- return !id?L('封闭赛道','Closed circuit'):opposingTraffic(id)?L('双向车流','Two-way traffic'):L('同向车流','One-way traffic')
+ return !openRoad(id)?L('封闭赛道','Closed circuit'):opposingTraffic(id)?L('双向车流','Two-way traffic'):L('同向车流','One-way traffic')
 }
 function trafficPicker(pref,id){
  return tabs([L('封闭道路','Closed road'),trafficLabel(id)],opts[pref],pref)

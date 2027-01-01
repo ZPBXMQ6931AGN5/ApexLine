@@ -19,7 +19,8 @@ function recordSlide(r){
 }
 function slideParticles(r){
  let wrecks=r.drivers.filter(b=>!b.alive&&!b.removed&&b.damage.body>74&&abs(roadGap(r.me.s,b.s,r.road.len))<min(range,250));
- if(!r.trail?.length&&!wrecks.length)return;
+ let sparks=r.all.filter(b=>b.flash>0&&b.strike>.08&&!b.removed&&abs(roadGap(r.me.s,b.hitS,r.road.len))<100);
+ if(!r.trail?.length&&!wrecks.length&&!sparks.length)return;
  let g=new Geo(),prev,alpha=quality?1:.74;
  for(let [i,t] of (r.trail||[]).entries()){
   let age=r.time-t.t,P=t.points;
@@ -34,6 +35,17 @@ function slideParticles(r){
    let corner=(x,y)=>add(mid,add(times(sideVec,x*size),times(upVec,y*size*.82)));
    let amt=alpha*.39*(1-age/1.46);
    g.quad(corner(-1,1),corner(1,1),corner(1,-1),corner(-1,-1),[amt,t.grit?1:t.wet?2:0,i*.009],25)
+  }
+ }
+ // Emit short ballistic streaks from the world-space contact patch.
+ for(let b of sparks){
+  const p=r.road.sample(b.hitS,b.hitBranch),a=p.h+b.hitH,age=.42-b.flash;
+  const h=a+[0,PI,-PI/2,PI/2][b.face],arm=b.face<2?2.03:.94;
+  let start=r.road.pos(b.hitS,b.hitX,.32,b.hitBranch);
+  for(let j=0;j<(quality?18:8)*sqrt(b.strike);j++){
+   let az=h+sin(j*72.5)*1.9,vel=1+abs(cos(j*77.3))*7*b.strike;
+   let pos=t=>add(start,[arm*sin(h)+sin(az)*vel*t,(.45+2*abs(sin(j*41)))*t-4.905*t*t,arm*cos(h)+cos(az)*vel*t]);
+   g.tube(pos(max(0,age-.035)),pos(age),.009*b.flash/.42,j%3?0xff8b19:0xffef96,4,3,.002)
   }
  }
  // A stopped car remains a visible obstacle until the marshals clear it.

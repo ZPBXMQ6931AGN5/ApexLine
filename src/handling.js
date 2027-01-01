@@ -35,6 +35,8 @@ function steerAid(b,road,p,limit,dt){
  }
  const l=laneFrame(p),strip=road.strip,look=sat(v*.32+4.65,6,32);
  let next=road.sample(b.s+look/(p.m||1),b.branch);
+ let policy=b.a.steering||0;
+ if(g.policy!==policy){g.policy=policy;g.slot=null;g.blend=0}
  if(g.branch!==b.branch){g.branch=b.branch;g.slot=null;g.blend=0}
  // No steering torque against keyboard, thumb or stick. Re-acquire on
  // release. A narrow hysteresis band keeps a tyre on a line from hunting.
@@ -53,6 +55,12 @@ function steerAid(b,road,p,limit,dt){
   let extension=next.apron===f?(next.R+next.L)/f.extra:entering?1:0;
   aim=entering?f.side*min(abs(ramp),p.w+extension*f.extra*.62):mix(outer,ramp,extension);
   g.state='ramp'
+ }else if(policy===1){
+  aim=0;g.state='center'
+ }else if(policy===2){
+  // Dampen sideways velocity and yaw relative to the road tangent only.
+  // No lateral position target, even if the driver just crossed a line.
+  aim=b.x;g.state='inertia'
  }else if(!b.branch&&twoWay(road.id)&&g.slot<0){
   g.blend=0;g.state='opposite';return manual
  }

@@ -14,6 +14,8 @@ uniform vec3 eye,right,up,fwd,origin;
 uniform mat3 obj;
 uniform vec2 proj,shift;
 uniform bool sky,instances;
+uniform vec4 crush;
+out vec4 panelWear;
 out vec3 pos,N,C;
 out vec2 uv;
 flat out int M;
@@ -23,7 +25,20 @@ void main(){
  pos=fwd+right*(corner.x-shift.x)/proj.x+up*(corner.y-shift.y)/proj.y;
  gl_Position=vec4(corner,1.,1.);return;
  }
- pos=obj*p+origin;
+ // The same local coordinates displace both sides of every panel seam.
+ vec3 shell=p;
+ panelWear=vec4(p,0.);
+ if(any(greaterThan(crush,vec4(0.)))){
+   float endHit=mix(crush.y,crush.x,step(0.,p.z))*smoothstep(.56,2.24,abs(p.z));
+   float door=mix(crush.z,crush.w,step(0.,p.x))*smoothstep(.36,.95,abs(p.x))*(1.-.7*smoothstep(.84,1.85,abs(p.z)));
+   float crease=sin(p.z*13.+p.y*9.)*sin(p.x*11.-p.y*19.);
+   float low=1.-.72*smoothstep(.84,1.43,p.y);
+   shell.z-=sign(p.z)*endHit*(.38+.056*crease)*low;
+   shell.x-=sign(p.x)*door*(.196+.04*crease)*low;
+   shell.y+=(.07*crease-.082)*max(endHit,door)*low;
+   panelWear.w=max(endHit,door);
+ }
+ pos=obj*shell+origin;
  if(instances){
  float a=inst.w*31.+inst.x*.69;
  mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
@@ -45,7 +60,7 @@ void main(){
 }`;
 const fs=`#version 300 es
 precision highp float;
-in vec3 pos,N,C;in vec2 uv;flat in int M;
+in vec3 pos,N,C;in vec2 uv;in vec4 panelWear;flat in int M;
 out vec4 outColor;
 uniform vec3 eye,fwd,tint,skycol,horizon,lightDir,suncol;
 uniform sampler2D labels,noiseMap,ridges,boards;
@@ -189,7 +204,8 @@ void main(){
  float mark=outer*smoothstep(.43,.77,(w-x)/lane);
  if(lanes<2.01)mark=0.;
  if(!yellow&&lanes>1.5)mark=max(mark,middle);
- mark*=dashes;
+ // Continuous white lane lines and raised edge reflectors inside tunnels.
+ mark*=tunnel?1.:dashes;
  if(strip){
   mark=line(uv.x,.115);
   c*=1.-.24*(1.-smoothstep(.1,.43,abs(abs(x-3.55)-.82)))*(.61+.31*ag);
@@ -209,6 +225,10 @@ void main(){
   c=mix(c,vec3(1.,.714,.105)+grain*.09,paint);
  }
  if(edge<-.33&&edge>-.7&&biome!=0.)c*=.73+.27*smoothstep(.07,.14,abs(fract(s*3.2)-.5));
+ if(tunnel){
+  float catEye=line(edge-.39,.055)*line(mod(s,10.)-5.,.12);
+  c=mix(c,vec3(1.,.89,.52),catEye);
+ }
  if(yellow&&biome!=4.){
   float stud=line(offset,.05)*line(mod(s,7.5)-3.75,.11);
   c=mix(c,vec3(1.,.84,.39),stud);
@@ -352,6 +372,20 @@ void main(){
    if(lava)c=mix(vec3(.19,.082,.048),vec3(1.,.16,.009),smoothstep(.26,.8,fl))+vec3(0.,.53,.22)*smoothstep(.81,1.36,fl);
    else c=mix(vec3(.21,.44,.48),vec3(.83,.907,.956),smoothstep(.32,1.44,fl)*(.61+.32*noise2(pos.xz*.036)));
  }
+ if(panelWear.w>.002){
+   float d=panelWear.w;
+   vec2 coord=vec2(panelWear.z+.76*panelWear.x,panelWear.y);
+   float grain=noise2(coord*vec2(.48,5.4));
+   float scratch=noise2(coord*vec2(.28,22.)+.21*grain);
+   if(M==1||M==3){
+     float bare=smoothstep(.94-d*.48,1.02-d*.48,.68*grain+.45*scratch);
+     c=mix(c*(1.-.52*d),vec3(.45,.44,.43)*(.46+.66*scratch),bare*smoothstep(.01,.17,d));
+   }else if(M==2||M==39){
+     vec2 q=coord-vec2(.85,1.);
+     float crack=abs(sin(atan(q.y,q.x)*7.+length(q)*4.+grain));
+     c+=vec3(.5,.56,.62)*(1.-smoothstep(.008,.08,crack))*smoothstep(.23,.55,d);
+   }else if(M==14||M==4)c*=1.-.89*smoothstep(.32,.72,d);
+ }
  float fog=smoothstep(.022,1.,dist/fogdist);
  if(M==20)fog*=.12;
  if(!studio&&(biome==3.||biome==7.||biome==8.)){
@@ -408,7 +442,7 @@ function startGL(){
   gl.attachShader(program,sh)
  }
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
- gl.useProgram(program);for(let k of 'eye right up fwd origin obj proj shift sky instances tint skycol horizon lightDir suncol fogdist time night wet brakes biome level studio opposing strip labels noiseMap ridges boards replay'.split(' '))loc[k]=gl.getUniformLocation(program,k);
+ gl.useProgram(program);for(let k of 'eye right up fwd origin obj proj shift sky instances tint skycol horizon lightDir suncol fogdist time night wet brakes crush biome level studio opposing strip labels noiseMap ridges boards replay'.split(' '))loc[k]=gl.getUniformLocation(program,k);
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  let rng=randGen(262);for(let j of [0,1]){
   gl.activeTexture(gl.TEXTURE0+j);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());

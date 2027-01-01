@@ -10,7 +10,7 @@ const read = name => fs.readFileSync(source(name), 'utf8').replaceAll('\r\n', '\
 const modules = [
   'core', 'handling', 'physics', 'pass', 'tracks', 'traffic', 'trial', 'locale',
   'render', 'cars', 'districts', 'signs', 'landscape', 'scenery', 'effects', 'world',
-  'ui', 'tuning', 'options', 'flow', 'input', 'controller', 'devices', 'hud', 'audio', 'main'
+  'ui', 'tuning', 'options', 'flow', 'input', 'controller', 'devices', 'hud', 'audio', 'mods', 'main'
 ];
 
 const js = modules.map(name => read(name + '.js')).join('\n');

@@ -10,23 +10,25 @@ function trafficLane(p,side){
 }
 function fillTraffic(r,spawn){
  const {road}=r,id=terrainId(r.id),seed=randGen(19832+id*459+(road.index||0)*339);
- let spacing=[0,406,519,576,633,432,626,559,587,603][id];
+ let flow=road.mod?.traffic;
+ let spacing=flow?.spacing??[0,406,519,576,633,432,626,559,587,603][id];
  if(!r.practice)spacing*=[1.22,1,.84,.72][r.diff];
- let cruise=[0,23,16,14,21,15,13.5,14,15,16][id];
+ let cruise=flow?flow.speed/3.6:[0,23,16,14,21,15,13.5,14,15,16][id];
  let variants=[[0],[0,1,0,2,3],[1,2,0,3],[1,0,3,2],[2,3,0,1],[2,3,2,0,1],[3,2,3,1],[1,3,0,2],[1,2,0,3],[3,1,0,2]][id];
  const finish=['#dcdad2','#516375','#a82222','#d0bda3','#337b80','#afb9c2','#34424e','#98917e','#fafafa'];
  for(let side of [1,-1]){
-  let dir=side<0&&opposingTraffic(id)?-1:1,stream=[];
-  let n=round(road.len/(spacing*(side<0?1.22:1))),step=road.len/n;
+  let dir=side<0&&opposingTraffic(road.id)?-1:1,stream=[];
+  let n=max(2,round(road.len/(spacing*(side<0?1.22:1)))),step=road.len/n;
   for(let j=0;j<n;j++){
    let at=road.start+(side>0?94:225)+j*step+(j?(seed()-.5)*step*.38:0);
    let p=road.sample(at),x=trafficLane(p,side),seq=r.traffic.length;
-   let type=variants[(j+(side>0?0:1))%variants.length],taxi=(id===1||id===5)&&type===0&&j%3===0;
+   let fleet=flow?.fleet||variants;
+   let type=fleet[(j+(side>0?0:1))%fleet.length],taxi=!flow&&(id===1||id===5)&&type===0&&j%3===0;
    let b=spawn('traffic',seq,at,x,type===1?2:type===0?0:1,'e1',taxi?'#f5b933':finish[floor(seed()*finish.length)]);
    b.c.civil=taxi?4:type;
    b.dir=dir;b.side=side;b.prevH=b.h=dir<0?PI:0;
    b.cruise=cruise*(.91+.16*seed())*(type===2?.91:1);b.v=b.limit=min(b.cruise,sqrt(4/max(.0001,abs(p.k))));
-   b.n=3;b.q.mass=[1350,1520,2180,1930][type];b.goal=x;b.touched=false;
+   b.n=3;b.q.mass=[1350,1520,2180,1930,1350][type];b.goal=x;b.touched=false;
    stream.push(b);r.traffic.push(b)
   }
   for(let j=0;j<n;j++)stream[j].leader=stream[wrap(j+dir,n)]

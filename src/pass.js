@@ -46,8 +46,15 @@ function roadFeatures(pts,pt,id,seg,goal){
   if(p.alt){p.alt.bank=0;p.alt.skin=0}
   p.skin=0
  }
- let rng=randGen(751+id*83);
- if(id)for(let at=150+id*17;at<goal-130;at+=277+round(rng()*466)){
+ let mod=mapSpecs.get(id),rng=randGen(751+id*83);
+ if(mod){
+  for(let [start,end,type] of mod.surfaces){
+   patches.push({start,end,type});
+   let post=pt(round(start/seg)-18);if(type<5&&!post.board)post.warning=type;
+   for(let j=round(start/seg);j<round(end/seg);j++)pt(j).skin=type
+  }
+ }
+ else if(id)for(let at=150+id*17;at<goal-130;at+=277+round(rng()*466)){
   let type=terrainId(id)==8?4:weather?3:mount||id==4?2:1;
   if(rng()<.41)type=1;
   let first=round(at/seg),end=first+round(8+rng()*19);

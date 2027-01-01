@@ -5,7 +5,7 @@ function driver(c,a={...assists},s=0,x=0){
  rpm:q.e.idle||0,n:q.mt?0:q.g.eDrive&&a.autoShift?2:1,fromN:0,mode:q.mt?'N':'D',gearT:0,gearHold:0,nitro:q.nos?.duration||0,spray:0,retard:0,downforce:0,fade:1,clSlip:0,clTemp:36,cv:q.t.ratios[0],cl:0,stall:false,stallT:0,boost:0,
  gas:0,brake:0,launch:false,temp:q.ev?30:76,bt:26,et:29,bTemp:35,soc:1,regen:0,torque:0,slip:0,spinSlip:0,
  wheels:Array.from({length:4},()=>({rot:0,omega:0,z:0,dz:0,slip:0,angle:0,load:0})),
- startWear:{...c.damage},damage:{...c.damage},alert:'',alertT:0,impact:0,clean:true,stuck:0,lap:0,cp:1,lastLap:0,fast:Infinity,finished:false,done:Infinity,limp:false,alive:true,record:[],passes:new Set(),overtakes:0,grace:0,bump:0,rot:0,prevRot:0,inp:emptyInput()}
+ startWear:{...c.damage},damage:{...c.damage},crush:[...(c.crush||[0,0,0,0])],air:1,breathing:1,alt:0,flash:0,alert:'',alertT:0,impact:0,clean:true,stuck:0,lap:0,cp:1,lastLap:0,fast:Infinity,finished:false,done:Infinity,limp:false,alive:true,record:[],passes:new Set(),overtakes:0,grace:0,bump:0,rot:0,prevRot:0,inp:emptyInput()}
 }
 function warn(b,str,sec=1.6){b.alert=str;b.alertT=sec}
 function harm(b,k,v){if(v<=0)return;let old=b.damage[k]||0;b.damage[k]=sat(old+v,0,100);if(old<50&&b.damage[k]>=50)warn(b,(k=='eng'&&b.q.ev?'电机':dNames[k])+' 损伤过半',3)}
@@ -18,10 +18,13 @@ function crashLoad(vel){
  let v=abs(vel);
  return max(0,v-.9)*1.14+.039*max(0,v-18)**2
 }
-function hit(b,vel,side=1,police=false,previous=0){
+// Local impact faces in the order used by the shell shader.
+function hit(b,vel,side=1,police=false,previous=0,face=side?(b.x<0?2:3):0){
  let amount=(crashLoad(vel)-crashLoad(previous))/b.q.f.safe;
  b.impact=max(b.impact,abs(vel));if(amount<.14)return;b.clean=false;
- for(let [k,m] of [['body',1],['sus',side?.72:.29],['tyre',.38],['brk',.17],['cool',side?.26:.88],['eng',side?.19:.59],['box',.27],...(b.q.ev?[['bat',.42],['ecu',.36]]:b.q.e.turbo?[['turbo',.28]]:[])])harm(b,k,m*amount);
+ b.crush[face]=min(100,b.crush[face]+amount);b.face=face;
+ if(amount>1){b.flash=.42;b.strike=min(1,amount/30);b.hitS=b.s;b.hitX=b.x;b.hitH=b.h;b.hitBranch=b.branch}
+ for(let [k,m] of [['body',1],['sus',side?.72:.29],['tyre',.38],['brk',.17],['cool',side?.26:face===1?.18:.88],['eng',side?.19:face===1?.12:.59],['box',.27],...(b.q.ev?[['bat',.42],['ecu',.36]]:b.q.e.turbo?[['turbo',.28]]:[])])harm(b,k,m*amount);
  if(b.damage.body>=99.9&&!b.dir){b.alive=false;b.v=b.u=0}
  warn(b,(police?'警车接触':'碰撞')+'  ·  车体损伤 '+(b.damage.body||0).toFixed(1)+'%',1.1)
 }
@@ -60,7 +63,7 @@ function selectGear(b,key){
 function resetHandling(b){
  let {total,best,caught}=b.slide;
  b.slide=Object.assign(slideState(),{total,best,caught});
- b.guide=guidance();b.spinSlip=b.slip=b.squeal=b.gas=b.brake=0
+ b.guide=guidance();b.flash=0;b.spinSlip=b.slip=b.squeal=b.gas=b.brake=0
 }
 function respawn(b,road){
  if(b.pitting||!b.alive)return;
@@ -75,7 +78,7 @@ function electricShiftRPM(q,j,th,sport){
  let {e,t,bat,ecu}=q;
  let kw=min(e.kw,t.power,ecu.max,min(bat.max,t.discharge)*e.eff*ecu.eff);
  let base=kw*9550/max(1,min(e.tor,t.tor)),drop=t.ratios[j+1]/t.ratios[j];
- let full=min(e.red*.963,max(e.red*(sport?[.83,.75,.69][j]:[.60,.53,.49][j]),base*1.04/drop));
+ let full=min(e.red*.963,max(e.red*(sport?[.83,.75,.69][min(j,2)]:[.60,.53,.49][min(j,2)]),base*1.04/drop));
  let cruise=e.red*(sport?.49:.26);
  return mix(cruise,full,sat((th-.26)/.74)**1.55)
 }
@@ -86,7 +89,7 @@ function motorSelector(b,w,th,sport){
   b.n=first?1:2;b.fromN=b.gearHold=b.gearT=0;return
  }
  if(b.gearHold>0&&r<e.red*.98)return;
- if(n<4&&r>=electricShiftRPM(q,n-1,th,sport))n++;
+ if(n<g.n&&r>=electricShiftRPM(q,n-1,th,sport))n++;
  else if(n>1&&(n>2||first)){
   // Speed hysteresis is evaluated in the prospective lower gear, independent
   // of the final drive. An uphill start and kickdown can re-engage first.
@@ -94,6 +97,12 @@ function motorSelector(b,w,th,sport){
   if(lower<point*(sport?.82:th>.72?.78:.65))n--
  }
  if(n!=b.n){b.fromN=b.n;b.n=n;b.gearT=g.shift;b.gearHold=.36}
+}
+// Game approximation. Height is absolute, geometry stays local for precision.
+function atmosphere(b,alt){
+ b.alt=sat(alt,-500,10000);
+ b.air=exp(-b.alt/9800);
+ b.breathing=b.q.ev?1:b.q.e.turbo?min(1,b.air*(1+.22*b.boost)):b.air
 }
 function spin(b,dt){
  const {q,a,inp:i,damage:d}=b,{e,g,t,ev,mt}=q;
@@ -151,6 +160,7 @@ function spin(b,dt){
  if(e.turbo)b.boost+=((sat((rpm-t.threshold+600)/1300)*th)-b.boost)*min(1,dt/max(.05,t.lag));
  let raw=torque(q,rpm), powerLoss=1-(d.eng||0)*.003-(d.body||0)*.0005;
  if(e.turbo)raw*=.69+.31*b.boost*(d.turbo>60?.23:1);
+ powerLoss*=b.breathing;
  if(d.box>60)powerLoss*=.84;
  if(d.eng>68)powerLoss*=.52;
  if(ev){
@@ -187,7 +197,7 @@ function spin(b,dt){
   let kw=tr*rpm/9550/(e.eff*q.ecu.eff);
   b.regen=regen*v/1000*.84*(g.eDrive?effGear:1);b.soc=sat(b.soc+(b.regen-kw)*dt/(3600*q.bat.kwh));
   force-=sign(b.v)*regen;
-  let load=(kw+b.regen*.45)/q.bat.max, cool=(d.cool>60?.2:1)*(sport?1.22:1);
+  let load=(kw+b.regen*.45)/q.bat.max, cool=(d.cool>60?.2:1)*(sport?1.22:1)*sqrt(b.air);
   b.bt+=dt*(load*load*1.9-(b.bt-25)*.028*q.bat.cool*cool);b.et+=dt*(kw*.036-(b.et-26)*.052*q.ecu.cool*cool);
   b.temp+=dt*(kw*.042-(b.temp-27)*(.05+.00065*v)*cool);
   if(b.bt>t.thermal+4)harm(b,'bat',dt*(b.bt-t.thermal)*.28);
@@ -196,7 +206,7 @@ function spin(b,dt){
  }else{
   let over=max(0,raw/e.tor-1);
   let tuneStress=max(0,raw/max(1,torque(q,rpm,true))-1.04);let heat=(.34+th*(1.18+rpm/e.red*1.58)+(over*5.5+tuneStress*8+max(0,tuneStress-.13)*22)*th+(e.turbo?max(0,2000-t.threshold)*.001*b.boost:0));
-  b.temp+=dt*(heat-(b.temp-64)*(.052+v*.00065)*e.cool*(d.cool>60?.21:1));
+  b.temp+=dt*(heat-(b.temp-64)*(.052+v*.00065)*e.cool*sqrt(b.air)*(1-.0032*(d.cool||0))*(d.cool>60?.21:1));
   if(b.temp>118){harm(b,'eng',dt*(b.temp-118)*.145/e.rel);if(e.turbo)harm(b,'turbo',dt*.49)}
   // Pumping and friction torque reflected through the selected ratio.
   // An unlocked converter at low speed transmits much less overrun torque.
@@ -216,15 +226,20 @@ function step(b,road=straight,dt=DT){
  b.alertT-=dt;b.impact=max(0,b.impact-26*dt);b.grace-=dt;
  let p=road.sample(b.s,b.branch),v=abs(b.v),off=max(0,abs(b.x)-(p.w||road.width)-(b.x>0?p.R||0:p.L||0)+.85),skin=roadSkin[p.skin||0],rough=(off>0?1:road.rough+skin[3]),
     limit=.56/(1+v*v*.0052);
+ atmosphere(b,(road.altitude||0)+(p.y||0));
+ b.flash=max(0,b.flash-dt);
  let drift=beginSlide(b,dt),safe=speedAid(b,road,p,dt);
  let brake=max(i.brake,b.guide.braking),gas=i.gas*sat((safe-b.v+.25)/1.3);
  b.gas=brake||!gas?0:gas===1?1:near(b.gas,gas,dt*11);
  b.brake=!brake?0:brake===1?1:near(b.brake,brake,dt*11);
  let target=slideSteer(b,steerAid(b,road,p,limit*15/t.steer,dt),v);
  b.steer=near(b.steer,target,dt*(.83+abs(target)*2.9+drift.factor*(a.esc?.57:.94+sat(-i.steer*drift.side)*1.3))*(b.sens||1));
- if(d.sus>65)b.steer=sat(b.steer+.005,-.6,.6);
+ // Toe error follows the damaged side. Never feed the error back into
+ // the steering rack, which used to accumulate lock at low sensitivity.
+ let bias=(b.crush[3]-b.crush[2])*.000105*sat((d.sus||0)/34);
+ if(d.sus>65)bias+=.004*(sign(bias)||1);
  b.grade=p.grade;
- b.downforce=.612*q.wing*v*v;
+ b.downforce=.612*b.air*q.wing*v*v*(1-.006*b.crush[1]);
  let weight=m*9.81,cg=.46+(t.ride-120)*.001,front=sat(.51+(q.front-.5)*.09-b.ax*cg/(f.wb*9.81),.25,.76),
   grip=q.mu*road.mu*skin[2]*(t.rubber==1?(road.wet?.83:1.09):t.rubber==2?(road.wet?1.23:.92):1)*(off>.85?.57:1),
   raceBrakes=q.brake>1,hotBrake=ease((b.bTemp-(raceBrakes?435:302))/(raceBrakes?310:260)),
@@ -238,16 +253,16 @@ function step(b,road=straight,dt=DT){
   b.motorGrip=capacity*weight*grip
  }
  let force=spin(b,dt),dx=0,dy=0,moment=0,slip=0,spinSlip=0;
- let loadShift=b.ay*cg/15.4,steered=b.steer, wheelSpin=0;
+ let loadShift=b.ay*cg/15.4,steered=sat(b.steer+bias,-.6,.6), wheelSpin=0;
  for(let j=0;j<4;j++){
   let fore=j<2,side=j%2?1:-1,w=b.wheels[j],z=(fore?.49:-.51)*f.wb,x=side*.78,
     frac=(fore?front:1-front),rollShare=fore?.48+(t.bar-20)*.005:.52-(t.bar-20)*.005;
   let zroad=rough*(.015*sin(b.s*1.3+z)+.012*sin(b.s*.62+x));
-  let F=(zroad-w.z)*t.spring*1000-w.dz*t.damp*1000;
+  let F=(zroad-w.z)*t.spring*1000-w.dz*t.damp*q.damper*1000*(1-.005*(d.sus||0));
   w.dz+=dt*F/(m*.25);w.z+=dt*w.dz;
   w.load=sat(weight*(.5*frac-side*loadShift*rollShare)+F+b.downforce*(fore?.09:.41),weight*.03,weight*.69);
   let delta=fore?steered:0,co=cos(delta),si=sin(delta),vz=b.v-b.yaw*x,vx=b.u+b.yaw*z,long=vz*co+vx*si,lat=vx*co-vz*si;
-  const gripLimit=w.load*grip*(d.tyre>76?(j==0?.24:.76):1)*sat(1.1-w.load/weight*.4,.8,1.04);
+  const gripLimit=w.load*grip*(d.tyre>76?(j==(b.crush[3]>b.crush[2]?1:0)?.24:.76):1)*sat(1.1-w.load/weight*.4,.8,1.04);
   let share=fore?q.front:1-q.front;
   let drive=force*share*.5*(fore?1:1-drift.lock),braking=stop*(fore?t.balance/100:1-t.balance/100)*.5;
   if(a.abs&&braking)braking=min(braking,gripLimit*.95);
@@ -272,7 +287,7 @@ function step(b,road=straight,dt=DT){
  // Rotor temperature from the friction brakes' work. Airflow cools the rotors
  // on the straights. Recuperation and engine braking do not heat the discs.
  let heat=frictionPower/(raceBrakes?19200:13600);
- b.bTemp+=dt*(heat-(b.bTemp-30)*(.006+v*.00029)*(raceBrakes?1.45:1));
+ b.bTemp+=dt*(heat-(b.bTemp-30)*(.006+v*.00029*sqrt(b.air))*(raceBrakes?1.45:1));
  if(heat>0)harm(b,'brk',dt*heat*(.0026+.026*hotBrake));
  if(v>4)harm(b,'tyre',dt*v*(.00018+.00020*sat(abs(b.ay)/9)+.00047*sat(wheelSpin*6))*(t.rubber==1?1.24:1));
  b.slip=slip;b.spinSlip=spinSlip;b.squeal=max(slip,wheelSpin*1.45);
@@ -281,7 +296,7 @@ function step(b,road=straight,dt=DT){
   b.clean=false;harm(b,'sus',dt*((off>.75?.52:.13)+max(0,110-t.ride)*.022));harm(b,'tyre',dt*.12)
  }
  if(rough>.22&&off<=0&&v>17)harm(b,'sus',dt*.03);
- let resistance=(.0115+(t.width-215)*.00004+rough*.016+(d.tyre>76?.051:0))*weight+.612*q.cd*v*v;
+ let resistance=(.0115+(t.width-215)*.00004+rough*.016+(d.tyre>76?.051:0))*weight+.612*b.air*q.cd*v*v*(1+.003*(d.body||0)+.002*b.crush[0]);
  dx-=sat(b.v*m/dt,-resistance,resistance)+p.grade*weight*cos(b.h);
  let camber=p.bank||0;
  dx+=weight*camber*sin(b.h);dy+=weight*(camber*cos(b.h)+p.grade*sin(b.h));
@@ -306,7 +321,7 @@ function step(b,road=straight,dt=DT){
   let bound=edgeX-1.05*abs(cos(b.h))-2.26*abs(sin(b.h))-.13;
   if(abs(b.x)>bound){
    let edge=sign(b.x),speed=abs(b.u*cos(b.h)+b.v*sin(b.h));
-   if(speed>1.1&&b.bump<=0){hit(b,speed);b.bump=.33}
+   if(speed>1.1&&b.bump<=0){hit(b,speed,1,false,0,edge*cos(b.h)<0?2:3);b.bump=.33}
    b.x=edge*bound;b.v*=sat(1-speed*.021-.012,.35,.999);b.u=-edge*min(2,speed*.27);
    b.h=cos(b.h)>=0?-edge*.038:edge*(PI-.05);b.yaw=-edge*.085
   }

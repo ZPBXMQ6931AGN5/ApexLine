@@ -3,11 +3,11 @@
 function wayPlan(run){
  const road=run.root||run;
  const {id,seg,pts,pt}=road,[code,speed,branches,spans,places]=gazetteer[id];
- let sheets=new Map(),at=new Map(),access=new Map(),portals=new Map(),paint=new Map(),merges=new Map();
+ let sheets=new Map(),at=new Map(),access=new Map(),portals=new Map(),paint=new Map(),merges=new Map(),stencils=new Map();
  const face=(role,...args)=>{
   let key=[role,...args].join('|');if(sheets.has(key))return sheets.get(key);
   let [w,h]=({guide:[448,184],portal:[512,128],structure:[400,144],town:[352,136],
-   plate:[176,68],km:[96,114],race:[112,144],evac:[172,80],station:[128,140]})[role]||[128,128];
+   ink:[112,144],plate:[176,68],km:[96,114],race:[112,144],evac:[172,80],station:[128,140]})[role]||[128,128];
   let f={role,args,w,h};sheets.set(key,f);return f
  };
  let arrows=[face('chevron',-1),face('chevron',1)],sos=face('evac'),bus=face('station'),nose=face('nose');
@@ -66,6 +66,7 @@ function wayPlan(run){
    }
   }
   for(let a of road.patches){
+   if(a.type===5)continue;
    let [shape,cn,en]=[['','',''],['rough','路面不平','Uneven'],['grit','注意碎石','Loose grit'],['wet','路滑','Slippery'],['ice','路面结冰','Ice']][a.type];
    add(a.start-74,warn(shape,cn,en),10,8)
   }
@@ -95,6 +96,70 @@ function wayPlan(run){
    if(abs(a.s-run.checkpoint(round((a.s-run.start)/run.interval)))<seg*1.15)continue;
    if(hole(i,4)&&a.zone!='T'&&!a.apron&&!a.f)at.set(i,{type:'km',f:face('km',code,k)})
   }
+  // Roadside warnings and paint share a lane model and an occupancy check.
+  // Reserve each stencil's entire length before emitting any part of it.
+  const two=twoWay(id),reserved=new Set(),country=terrainId(id);
+  function place(metres,type,value=speed,search=0){
+   const cross=type=='crosswalk',gap=type=='gap',slow=type=='slow'||type=='winding'||type=='school';
+   const pieces=cross?[[-9,'diamond'],[-2,'stop'],[0,'zebra'],[2,'stop'],[9,'diamond']]:
+    gap?[[2,'distance'],[2+round(50/seg),'distance'],[2+round(100/seg),'distance']]:
+    slow?[[1,'slow'],[6,'bars'],[9,'bars'],[11,'bars']]:type=='speed'?[[1,'speed']]:[];
+   for(let d=0;d<=search;d+=2){
+    const j=round(metres/seg)+d,lo=j+(cross?-10:-1),hi=j+(pieces.at(-1)?.[0]||0)+2;
+    if(lo<6||hi>=pts.length||pt(hi).s>road.lapLen-12||!hole(j,5))continue;
+    let clear=true;
+    for(let i=lo;i<=hi;i++){
+     let p=pt(i);
+     if(p.f||p.apron||p.zone=='T'||reserved.has(i)||paint.has(i)||merges.has(i)||
+       abs(p.lanes-pt(j).lanes)>.001||abs(p.k)>(gap?.003:cross?.0045:.014)||
+       cross&&(p.zone||abs(p.grade)>.065)||abs(p.s-run.start)<12||abs(p.s-run.end)<12){
+      clear=false;break
+     }
+    }
+    if(!clear)continue;
+    const board=type=='speed'?{type:'limit',f:face('limit',value)}:type=='winding'?warn('winding','连续弯道','Winding road'):
+     type=='school'?warn('school','注意儿童','Children'):type=='gap'?{type:'warn',f:face('distance'),pl:face('plate','车距确认','Check gap')}:
+     {type:'regulation',f:face(type)};
+    at.set(j,board);
+    for(let i=lo-3;i<=hi+3;i++)reserved.add(i);
+    for(let [k,pattern] of pieces){
+     if(k>0&&cross&&!two)continue;
+     stencils.set(j+k,{pattern,reverse:cross&&k>0,ink:['speed','slow','diamond','distance'].includes(pattern)?face('ink',pattern,pattern=='speed'?value:0):null})
+    }
+    return true
+   }
+   return false
+  }
+  if(road.mod?.markings){
+   for(let [at,type,v] of road.mod.markings)place(at,type,v,12)
+  }else{
+   const express=country==1||country==5||country==0;
+   place(162,'speed',speed,56);
+   if(express)place(435,'gap',0,130);
+   for(let [kind,a,b] of road.spans){
+    if(kind=='T'){
+     place(a-254,'noPass',0,12);
+     if(b-a>360)place(b+142,'speed',speed,42)
+    }else if(b-a>470&&express)place(a+81,'gap',0,66)
+   }
+   let prev=-450;
+   for(let [s,cn,en,style] of places){
+    if(s<prev+500||s>road.lapLen-350)continue;
+    const type=['village','homes','park','expo','arena','marina','lodge','depot','tea','pavilion','beach'].includes(style)&&!express?'crosswalk':
+     ['oasis','stop','lift','pit','stand','hangar'].includes(style)?'parking':
+     ['glass','metro','dock','yard','solar','wind'].includes(style)?'speed':'';
+    if(type&&place(s+205,type,speed,78))prev=s
+   }
+   prev=-390;
+   for(let [j,o] of [...at].sort((a,b)=>a[0]-b[0])){
+    const shape=o.f?.role=='warning'&&o.f.args[0];
+    if(!shape||pt(j).s<prev+750)continue;
+    const turn=/^(pin|bend)/.test(shape);
+    if(!turn&&!(shape=='grade'&&o.f.args[1]<0)&&!['ice','wet','narrowR','narrowL'].includes(shape))continue;
+    let atS=pt(j).s;
+    if(place(atS-146,turn?'winding':'slow',0,21))prev=atS
+   }
+  }
  }else{
   for(let t of road.turns)if(t.angle>37)for(let d of [150,100,50]){
    add(t.start-d,{type:'race',f:face('race',d),side:-t.dir},0,3)
@@ -112,7 +177,7 @@ function wayPlan(run){
   let x=f.x/2048,y=f.y/height,u=(f.x+f.w)/2048,v=(f.y+f.h)/height;
   f.uv=[[x,y],[u,y],[u,v],[x,v]]
  }
- return {id,sheets,at,access,portals,paint,merges,arrows,sos,bus,nose,height}
+ return {id,sheets,at,access,portals,paint,merges,stencils,arrows,sos,bus,nose,height}
 }
 
 // Draw artwork at the printed aspect ratio. Road signs use upright type,
@@ -164,6 +229,15 @@ function printBoards(plan){
    dark('M24 103 L94 77 L107 103 Z');
    c.translate(62,70);c.rotate(-.38);if(z<0)c.scale(-1,1);
    text(abs(z)+'%',0,0,25,49,ink,900)
+  }else if(shape=='winding'){
+   stroke('M53 101 C46 87 87 86 76 74 C70 68 48 72 60 55',8);
+   dark('M49 56 L69 42 L66 66Z')
+  }else if(shape=='school'){
+   for(let [x,y,k] of [[54,62,1],[77,74,.7]]){
+    c.save();c.translate(x,y);c.scale(k,k);circle(2,-7,6,ink);
+    stroke('M-1 1 L-6 17 L-19 31 M-6 17 L6 21 L10 35 M-13 12 L-3 4 L15 12',6);
+    c.restore()
+   }
   }else if(shape=='tunnel'){
    dark('M33 102 V82 A31 31 0 0 1 95 82 V102 Z');
    path('M47 102 V82 A17 17 0 0 1 81 82 V102Z',null,0,gold);
@@ -198,6 +272,36 @@ function printBoards(plan){
   if(role=='limit'){
    circle(64,64,63,white);circle(64,64,60,red);circle(64,64,48,white);
    text(a,64,66,65,a>=100?85:80,ink,800)
+  }
+  if(role=='crosswalk'){
+   sign(blue,w,h,7,4);
+   path('M64 13 L114 107 H14Z',null,0,white);circle(66,49,6,ink);
+   path('M65 59 L57 76 L42 92 M57 76 L71 81 L76 93 M49 71 L62 60 L76 71',ink,6);
+   for(let i=0;i<5;i++)frame(30+i*15,97,10,4,1,ink)
+  }
+  if(role=='parking'){sign(blue,w,h,7,4);text('P',64,63,102,88)}
+  if(role=='distance'){
+   sign(blue,w,h,7,4);
+   for(let y of [16,81]){
+    frame(48,y,32,30,5,white);frame(51,y+5,26,8,2,blue)
+   }
+   path('M64 49 V78 M57 57 L64 49 L71 57 M57 70 L64 78 L71 70',white,4)
+  }
+  if(role=='noPass'||role=='slow'){
+   circle(64,64,62,red);circle(64,64,50,white);
+   if(role=='slow')text(en?'SLOW':'慢',64,63,en?32:69,84,ink,900);
+   else for(let [x,color] of [[23,red],[68,ink]]){
+    frame(x,57,37,19,4,color);frame(x+5,46,27,17,4,color);
+    frame(x+9,50,19,7,2,white);
+    for(let i of [3,27]){frame(x+i,72,7,10,2,color);circle(x+i+3,64,2.7,white)}
+   }
+  }
+  if(role=='ink'){
+   if(a=='speed'||a=='slow'){
+    c.save();c.scale(1,1.42);
+    text(a=='speed'?b:en?'SLOW':'慢',56,49,90,104,white,800);c.restore()
+   }else if(a=='diamond')path('M56 7 L97 72 L56 137 L15 72Z',white,9);
+   else for(let off of [0,67])path('M7 '+(55+off)+' l49 -42 l49 42',white,14)
   }
   if(role=='plate'){
    frame(0,0,w,h,6,white);frame(4,4,w-8,h-8,5,null,ink,3);
@@ -287,6 +391,28 @@ function roadFurniture(road,plan,p,j,alt,g,P,A,D){
  }
  function mount(x,y,w,d,f,a=.14,z=-.16){
   signPanel(g,P(x,y,p,z),h+a,w,d,f)
+ }
+ const ink=!alt&&!road.strip&&plan.stencils.get(j);
+ if(ink){
+  const {pattern,reverse}=ink,q=road.pt(j+1),l=laneFrame(p),two=twoWay(road.id);
+  // Follow the bank and slope of both ends of this exact asphalt segment.
+  const point=(x,t)=>blend(P(x,.026),P(x,.026,q),t);
+  function line(a,b,lo,hi){
+   g.quad(point(a,hi),point(b,hi),point(b,lo),point(a,lo),0xf2f1d9)
+  }
+  if(pattern=='zebra'){
+   for(let x=-p.w+.32;x+.44<p.w-.19;x+=.89)line(x,x+.44,.01,.99)
+  }else for(let k=-round(l.left);k<round(l.right);k++){
+   if(two&&(k<0)!==!!reverse)continue;
+   let x=lanePoint(l,k),m=l.span*.5-.21;
+   if(pattern=='bars'){
+    for(let f of [.22,.55])line(x-m,x+m,f,f+.096)
+   }else if(pattern=='stop')line(x-m,x+m,.43,.54);
+   else{
+    let a=min(1.12,m-.13)*(reverse?-1:1),t=reverse?.04:.96;
+    g.quad(point(x-a,t),point(x+a,t),point(x+a,1-t),point(x-a,1-t),0xffffff,29,ink.ink.uv)
+   }
+  }
  }
  if(p.zone=='T'){
   let face=plan.portals.get(j);

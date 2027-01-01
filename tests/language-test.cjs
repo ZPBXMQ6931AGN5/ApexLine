@@ -10,7 +10,7 @@ function mainEnglish(){
  for(let p in dataPages){
   if(p=='brief')lesson=4;
   go(p);checkEnglish(ui.innerHTML);
-  if(p=='tune'||p=='settings')for(let i=0;i<(p=='tune'?3:6);i++){action('section:'+i);checkEnglish(ui.innerHTML)}
+  if(p=='tune'||p=='settings')for(let i=0;i<(p=='tune'?3:7);i++){action('section:'+i);checkEnglish(ui.innerHTML)}
  }
  for(let m of ['pass','single','practice','cup','endurance','drag']){
   mode=m;for(let i=0;i<16;i++){

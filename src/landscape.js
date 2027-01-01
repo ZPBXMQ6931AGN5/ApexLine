@@ -51,6 +51,20 @@ function reserveSites(road,clear,ground){
    let v=grid.get(key(a,b));if(v)for(let t of v)if((x-t.x)**2+(z-t.z)**2<(r+t.r+1)**2)return false
   }return true
  }
+ function reserve(t){
+  let bucket=key(floor(t.x/64),floor(t.z/64));
+  if(!grid.has(bucket))grid.set(bucket,[]);
+  grid.get(bucket).push(t);
+  if(!lots.has(t.i))lots.set(t.i,[]);
+  lots.get(t.i).push(t)
+ }
+ // Hand-authored landmarks take precedence over the procedural skyline.
+ for(let node of road.mod?.landmarks||[]){
+  const {at,offset,side,r,boxes}=node,i=round(at/road.seg)%road.pts.length,p=road.pt(i);
+  let off=(p.w+verge+offset)*side,x=p.x+off*cos(p.h),z=p.z-off*sin(p.h);
+  if(p.zone==='T'||!clear(x,z,r)||!free(x,z,r))continue;
+  reserve({x,y:ground(x,z),z,h:p.h,r,side,i,boxes,model:'custom',seed:i,id})
+ }
  for(let b=0;b<blocks.length;b++){
   let [s0,,,kind]=blocks[b],end=blocks[b+1]?.[0]||road.lapLen;
   let rng=randGen(id*81713+319321+b*7350941),first=s0||27;
@@ -75,9 +89,7 @@ function reserveSites(road,clear,ground){
      let h=p.h,seed=round(rng()*1e8);
      let foot=ground(x-15*side*cos(h),z+15*side*sin(h));
      let t={x,y,z,h,r,i,side,model,kind,seed,id,n:n++,toe:min(.24,foot-y)};
-     let bucket=key(floor(x/64),floor(z/64));
-     if(!grid.has(bucket))grid.set(bucket,[]);
-     grid.get(bucket).push(t);if(!lots.has(i))lots.set(i,[]);lots.get(i).push(t);
+      reserve(t)
      break
     }
    }
@@ -97,6 +109,7 @@ function buildSite(g,t){
   slab=(w,l,top=1.22,base=-10,color=0x8b8980)=>box(0,(top+base)/2,0,w,top-base,l,color,19),
   pick=arr=>arr[floor(rng()*arr.length)],metal=0x62717a,cream=0xe2dfd2,wood=0x754432,teal=0x234859,red=0xc3422b,orange=0xf69024,rail=0xb6c1bf,steel=0x3f4954,
   sides=[-1,1],color=pick([0xe06933,0x35768a,0xb63926,0xc2a15c,0x506a9a,0x30675a]),lite=pick([0x9bdfff,0xfee9b2,0xfdecd4]);
+ if(model==='custom'){for(let args of t.boxes)box(...args);return}
  function pitched(a,b,c,w,depth,rise,roof,wall){
   for(let d of sides){
    quad([a,b+rise,c-depth],[a,b+rise,c+depth],[a+w*d,b,c+depth],[a+w*d,b,c-depth],roof,22);

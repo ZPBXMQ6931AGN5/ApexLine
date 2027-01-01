@@ -364,3 +364,21 @@ dialog.padEditor{width:min(668px,94vw);max-height:94dvh;padding:1.4rem 1.6rem}
 #touch .nosPad,#touch .camera .pitPad.lit{color:#6fffe6;border-color:#58dac5b3;background:#174451dd}
 #touch .grips button{padding-inline:2px;min-width:0}
 @media(max-width:780px){.bar>.tabs{max-width:100%}.bar>.tabs button{font-size:.9rem;min-height:34px;padding:.4rem .56rem}.slipDetails{grid-template-columns:1fr}.slipDetails .line:last-child{grid-column:span 1}}
+
+/* Version 1.7 / external packages */
+.modPager{padding-top:13px;border-top:1px solid #ffffff20;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.modPager .tabs{gap:5px;flex-wrap:wrap}
+.modPager button{font-variant-numeric:tabular-nums;padding:.52em .78em;min-width:2.55em}
+.modRow{width:100%;display:grid;grid-template-columns:1.32em 1fr auto;gap:13px;align-items:center;text-align:left;padding:15px;border:1px solid #fff2;background:#ffffff06}
+.modRow small{display:block;margin-top:4px;font-weight:500;overflow-wrap:anywhere}
+.modRow span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.modRow i{display:grid;place-content:center;border:1px solid #8794a8;border-radius:3px;height:1.32em;font-style:normal;font-weight:900}
+.modRow.chosen{border-color:#ff7c43;background:#ff702015}
+.modRow.chosen i{background:#ff793f;color:#161b26;border-color:#ff793f}
+.modRow strong,.modTag{color:#ff9968}
+.modTag{font:800 .68em Arial;letter-spacing:.12em;vertical-align:middle}
+.impactGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.impactGrid>div{background:#fff1;padding:9px 10px;border-top:2px solid #ff793f}
+.impactGrid small{display:block;margin-bottom:5px}
+
+.modPath{margin:.85em 0;color:#b7c6d9;overflow-wrap:anywhere}.modPath b{color:#ff9e66}

@@ -9,7 +9,7 @@ const persistKey='apex-line:save',backupKey=persistKey+':backup';
 function toast(s){clearTimeout(toastTimer);$('tip').textContent=tr(s);toastTimer=setTimeout(()=>$('tip').textContent='',2700)}
 function persist(){
  try{
-  const next=JSON.stringify(save),prev=localStorage.getItem(persistKey);
+  const next=JSON.stringify(saveSnapshot()),prev=localStorage.getItem(persistKey);
   if(prev){try{migrate(JSON.parse(prev));localStorage.setItem(backupKey,prev)}catch{}}
   localStorage.setItem(persistKey,next);saveOK=true
  }catch{saveOK=false;toast('本地存档不可用，请在设置中导出 JSON')}
@@ -18,18 +18,18 @@ function restore(){
  try{
   let bad=false;for(let k of [persistKey,backupKey]){
    let raw=localStorage.getItem(k);if(!raw)continue;
-   try{save=migrate(JSON.parse(raw));opts=save.settings;if(bad)toast('主存档损坏，已读取备份');return}catch{bad=true}
+   try{save=readProgress(JSON.parse(raw));opts=save.settings;if(bad)toast('主存档损坏，已读取备份');return}catch{bad=true}
   }
   if(bad)toast('存档无法读取，已启动新进度。可在设置中导入备份。')
  }catch{saveOK=false;toast('浏览器限制本地保存，建议导出 JSON')}
 }
 function download(){
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(save)],{type:'application/json'}));a.download='ApexLine-save.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(saveSnapshot())],{type:'application/json'}));a.download='ApexLine-save.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)
 }
 $('import').onchange=async e=>{
  try{
-  let file=e.target.files[0];if(!file)return;if(file.size>2000000)throw Error();
-  let next=migrate(JSON.parse(await file.text()));
+  let file=e.target.files[0];if(!file)return;if(!file.size)throw Error();
+  let next=readProgress(JSON.parse(await file.text()));
   ask('导入存档',`将当前进度替换为 ${next.cars.length} 辆车、${fmt(next.points)} 改装积分的存档。`,()=>{save=next;opts=save.settings;persist();resize();go('home')})
  }catch{toast('文件无效，现有进度未变更')}finally{e.target.value=''}
 };
@@ -60,7 +60,7 @@ function screen(h,sub,body,right='',extra=''){
 }
 function home(){
  let c=car(),s=estimate(c);
- return `<div class="cover"></div><div class="hero"><div class="eyebrow">${L('APEX &nbsp; LINE &nbsp; / &nbsp; 1.6.1','ROAD SERIES &nbsp; / &nbsp; 1.6.1')}</div><h1>${L('弧线<em>竞速</em>','APEX <em>LINE</em>')}</h1><div class="subtitle">改装 · 竞速 · 突围</div>
+ return `<div class="cover"></div><div class="hero"><div class="eyebrow">${L('APEX &nbsp; LINE &nbsp; / &nbsp; 1.7.0','ROAD SERIES &nbsp; / &nbsp; 1.7.0')}</div><h1>${L('弧线<em>竞速</em>','APEX <em>LINE</em>')}</h1><div class="subtitle">改装 · 竞速 · 突围</div>
  ${btn(icon('flag')+'开始比赛'+icon('arrow'),'track','big primary')}
  ${btn(icon('school')+'驾驶学校'+tag(save.school==127?'已结业':!save.seen?'新手推荐':'训练课程'),'school','school')}
  ${btn('<svg viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 20 11 4l5 9 5-6 8 13zM11 20l5-4-5-5"/></svg>'+L('跑山计时','Mountain run')+tag('12 '+L('赛段','STAGES')),'openPass','school hillLink')}</div>
@@ -69,7 +69,7 @@ function home(){
 }
 function pathSVG(t,mini=false){
  let pts=t.line,X=pts.map(p=>p.x),Z=pts.map(p=>p.z),x0=min(...X),z0=max(...Z),w=max(...X)-x0,h=z0-min(...Z),scale=140/max(w,h),
-   xy=p=>[(p.x-x0)*scale+10,(z0-p.z)*scale+10],d='M'+pts.filter((p,i)=>!mini||i%3==0).map(p=>xy(p).map(v=>v.toFixed(1)).join(' ')).join('L')+(t.laps==1?'':'Z');
+   xy=p=>[(p.x-x0)*scale+10,(z0-p.z)*scale+10],d='M'+pts.filter((p,i)=>!mini||i%3==0).map(p=>xy(p).map(v=>v.toFixed(1)).join(' ')).join('L')+(t.laps==1&&!t.mod?'':'Z');
  return `<svg class="route" viewBox="0 0 ${w*scale+20} ${h*scale+20}"><path d="${d}" stroke="${mini?'currentColor':'#b1cadf'}" fill="none" stroke-width="${mini?6:4}" stroke-linejoin="round"/>${mini?'':t.forks.map(f=>'<path fill="none" stroke-width="2.4" stroke="'+(f.short?'#62e4ce':'#ffb272')+'" d="M'+f.line.map(p=>xy(p).map(v=>v.toFixed(1)).join(' ')).join('L')+'"/>').join('')}${mini?'':Array.from({length:t.nCP},(_,i)=>{let [x,y]=xy(t.sample((t.start||0)+i*t.interval));return `<circle cx="${x}" cy="${y}" r="${i?1.63:4.31}" stroke="#0a1927" stroke-width="1.4" fill="${i?'white':'#ff601a'}"/>`}).join('')}</svg>`
 }
 const tour=[0,2,5,8,9];
@@ -91,9 +91,9 @@ function trackPage(){
  if(mode=='pass')return passPage();
  if(mode=='drag')return stripPage();
  const k=raceModes.indexOf(mode),cup=mode=='cup',end=mode=='endurance',id=cup?tour[save.series?.index||0]:end&&roads[save.track].laps<2?0:save.track;
- const t=eventRoad(id,mode,save.enduro),c=car(),d=opts.difficulty,pro=id>=10,locked=!licensed(id),price=unlockCost(id);
- const levels=roads.filter(v=>(v.id>=10)==pro&&(!end||v.laps>1));
- const grid=`<div class="tabs seriesSwitch">${btn(L('基础赛道','Road series')+'　'+(end?4:10),'route:0',pro?'':'active') }${btn(L('进阶赛道','Advanced')+'　'+save.unlocked.length+'/6','route:10',pro?'active':'')}</div>
+ const t=eventRoad(id,mode,save.enduro),c=car(),d=opts.difficulty,pro=id%16>=10,locked=!licensed(id),price=unlockCost(id);
+ const pg=routePage(id),allTracks=pageTracks(pg,end),base=allTracks.filter(v=>v.id%16<10),advanced=allTracks.filter(v=>v.id%16>=10),levels=pro?advanced:base;
+ const grid=`<div class="tabs seriesSwitch">${btn(L('基础赛道','Road series')+'　'+base.length,'route:'+(base[0]?.id??0),pro?'':'active',!base.length) }${btn(L('进阶赛道','Advanced')+'　'+advanced.filter(v=>licensed(v.id)).length+'/'+advanced.length,'route:'+(advanced[0]?.id??0),pro?'active':'',!advanced.length)}</div>
  <div class="trackgrid">${levels.map(v=>btn(`<i class="id">${routeCode(v.id)}</i><span><b>${v.name}</b><small>${v.kind} · ${km(v.lapLen)}${v.cops&&!end&&k!=1?' · 警':''}</small>${licensed(v.id)?'':'<small class="cost">◇　P '+fmt(unlockCost(v.id))+'</small>'}</span>${pathSVG(v,true)}`,'route:'+v.id,'item '+(v.id==id?'active':'')+(licensed(v.id)?'':' locked'))).join('')}</div>
  ${pro?elevation(t):''}`;
  const ready=locked?btn(price>save.points?L('解锁还需 ','Need ')+fmt(price-save.points)+' P':L('永久解锁','Unlock permanently')+' '+routeCode(id)+'　·　P '+fmt(price),'unlock:'+id,'primary wide',price>save.points):
@@ -102,13 +102,13 @@ function trackPage(){
  <small>${L('限环道，无警力。按 ','Circuits only, no police. Use ')}<b>${usingPad()?padKey('pit'):isTouch()?'PIT':keyText('pit')}</b>${L(' 预约下圈整备。过线停 10 秒，换胎、换刹车片、降温并补充电量和氮气。赛前损伤仍需回库维修。',' to pit at the next lap line. Stop for 10 s to change tyres and pads, cool down and refill charge and nitrous. Prior damage needs garage repairs.')}</small>`:'';
  return screen('选择赛事','race select',`<div class="split"><div class="stack">
  ${cup?panel(`<h3>弧线杯 · 五站锦标赛</h3><p>每站按完赛名次累积赛季分。最后一站后按总分评定冠军，赛事之间可返回车库换车或维修。</p>${tour.map((i,j)=>line(pad(j+1)+'　'+roads[i].name,j<(save.series?.index||0)?'已完赛':id==i?'<em>本站</em>':km(roads[i].finish))).join('')}${save.series?btn('重置赛季','resetCup'):''}`):grid}
- <small>${k==1?'自由试跑不计积分，也不保留车损。按路牌并线可选支路。':'按路牌转向驶入支路，主线与支路均计时。'+(usingPad()?'↑':isTouch()?L('点小地图','Tap the map'):keyText('map'))+' 切换近景地图。'}</small></div>
- ${panel(`<div class="row"><h3>${t.name}</h3>${id?`<span class="routeCode">${gazetteer[id][0]}</span>`:''}${tag(t.laps==1?'单程':t.laps+' 圈')}${tag(t.tod+' · '+t.weather)}</div><div class="mapview"><span class="tag">${routeCode(id)}</span>${pathSVG(t)}</div>
- <small>${t.desc}　${min(...t.lanes)}–${max(...t.lanes)} 车道　最大坡度 ${t.maxGrade}%</small>
- ${endurance}${id&&k===1?trafficPicker('practiceTraffic',id):''}
+ <small>${k==1?'自由试跑不计积分，也不保留车损。按路牌并线可选支路。':'按路牌转向驶入支路，主线与支路均计时。'+(usingPad()?'↑':isTouch()?L('点小地图','Tap the map'):keyText('map'))+' 切换近景地图。'}</small>${cup?'':mapPager(pg,end)}</div>
+ ${panel(`<div class="row"><h3>${t.name}</h3>${id?`<span class="routeCode">${gazetteer[id][0]}</span>`:''}${tag(t.laps==1&&!t.mod?'单程':t.laps+' 圈')}${tag(t.tod+' · '+t.weather)}</div><div class="mapview"><span class="tag">${routeCode(id)}</span>${pathSVG(t)}</div>
+ <small>${t.desc}　${t.altitude?'ALT '+t.altitude+' m　':''}${min(...t.lanes)}–${max(...t.lanes)} 车道　最大坡度 ${t.maxGrade}%</small>
+ ${endurance}${openRoad(id)&&k===1?trafficPicker('practiceTraffic',id):''}
  ${t.forks.length?`<div class="routeExits">${t.forks.map(f=>`<small class="${f.short?'good':'warning'}"><b><i>${L('出口','Exit')} ${pad(f.id)}</i>${L(...gazetteer[id][2][f.id-1])}</b>${km(f.start)} ${f.side>0?'右':'左'}侧${f.title} ${f.short?'−':'+'}${round(abs(f.diff))} m</small>`).join('')}</div>`:''}
  <div class="spread"><span>主线总里程 <b>${km(t.finish)}</b>　${t.cops&&k!=1?'<span class="warning">警察拦截</span>':'无警力'}</span><small>最佳 ${clock(save.best[eventKey(mode,id,save.enduro)])}</small></div>
- ${k===1?(!id?tag(L('试车场封闭练习','Closed testing circuit')):''):`<div class="spread"><b>赛事难度</b><small>${trafficLabel(id)}</small><span class="good">积分 × ${factors[d].toFixed(1)}</span></div>${tabs(diffNames,d,'diff')}`}
+ ${k===1?(!openRoad(id)?tag(L('试车场封闭练习','Closed testing circuit')):''):`<div class="spread"><b>赛事难度</b><small>${trafficLabel(id)}</small><span class="good">积分 × ${factors[d].toFixed(1)}</span></div>${tabs(diffNames,d,'diff')}`}
  <div class="line"><span>${frames[c.frame].name} · ${parts[c.gear.box]?.name||'缺变速箱'}</span>${btn('换车 / 整备','garage','ghost')}</div>
  ${ready}`)}</div>`,raceTabs(k))
 }
@@ -123,6 +123,9 @@ function garage(){
  ${btn('选择赛事 '+icon('arrow'),'track','primary wide')}${btn('恢复起始车基础配置','recover','ghost subtle')}</div></section>`
 }
 function itemInfo(p){
+ if(p.pack&&p.slot=='wing')return p.mass+' kg · '+p.area+' m² · 2–16°';
+ if(p.pack&&p.slot=='nos')return p.mass+' kg · +'+round(100*p.power)+'% · '+p.duration+' s';
+ if(p.pack&&chassis.includes(p.slot))return p.mass+' kg · '+({sus:L('阻尼','Damping'),tyre:L('附着','Grip'),brk:L('制动力','Braking')})[p.slot]+' × '+(p.damping??p.grip??p.force);
  if(p.slot=='wing')return L('6 kg · 攻角 2–16°。安装后在底盘页调节。默认 8° 时，200 km/h 约增加 1.20 kN 下压力，阻力也会上升。','6 kg · Set the angle from 2–16° in Chassis. At 8° and 200 km/h the wing adds 1.20 kN of downforce and increases drag.');
  if(p.slot=='nos')return L('17 kg · 燃油车专用。前进挡超过 30 km/h，给油并按住 ','17 kg · Combustion engines only. In a forward gear above 30 km/h, accelerate and hold ')+(usingPad()?padKey('nos'):isTouch()?'N₂O':keyText('nos'))+L('。额外扭矩 36%，每场共 8 秒。高温保护会暂停喷射，注意变速箱负荷。',' for up to 36% more torque. Eight seconds per race. High temperatures cut injection. Watch gearbox load.');
  if(p.id=='g9'){
@@ -138,7 +141,10 @@ function itemInfo(p){
  return info+'　'+p.mass+' kg'
 }
 function previewPart(p){
- let test=copy(car());if(p.drive)test=makeCar(p.id);
+ let test=copy(car());if(p.drive){
+  test=makeCar(p.id);
+  if(p.pack&&needed(test))return '<small>'+L('购买后请在库存中选择兼容的动力系统。','Choose compatible powertrain parts from inventory after purchase.')+'</small>'
+ }
  else{
   if(p.slot=='eng'&&!!p.ev!==!!parts[test.gear.eng]?.ev){
    if(p.ev){delete test.gear.nos;if(test.gear.box!='g9')fit(test,'g7');let big=p.kw>120&&frames[test.frame].batt>=72;fit(test,big?'b1':'b0');fit(test,big?'u1':'u0')}
@@ -156,7 +162,7 @@ function storePage(){
  let installed=!p.drive&&car().gear[p.slot]==p.id;
  return screen('改装商店','parts market',`<div class="split"><div class="catalog">${list.map(v=>{
   let own=v.drive?save.cars.some(c=>c.frame==v.id):Object.values(save.items).filter(x=>x.part==v.id).length;
-  return btn(`<span><b>${v.name}</b><small>${v.drive?'车架':v.id=='g9'?'变速箱 · 电驱优先':slots[v.slot]}　${own?v.drive?'已拥有':'持有 '+own:'未解锁'}</small></span><span class="${v.price>save.points?'subtle':'good'}">${v.price?'P '+fmt(v.price):'基础件'}</span>`,'choose:'+v.id,'item '+(v==p?'active':''))
+  return btn(`<span><b>${v.name}${v.pack?' <i class="modTag">MOD</i>':''}</b><small>${v.drive?'车架':v.id=='g9'?'变速箱 · 电驱优先':slots[v.slot]}　${own?v.drive?'已拥有':'持有 '+own:'未解锁'}</small></span><span class="${v.price>save.points?'subtle':'good'}">${v.price?'P '+fmt(v.price):'基础件'}</span>`,'choose:'+v.id,'item '+(v==p?'active':''))
  }).join('')}</div><div class="stack">${panel(`<div class="row"><h3>${p.name}</h3>${tag('P '+fmt(cost))}</div><p>${itemInfo(p)}</p>${block?`<p class="warning">当前车无法安装 · ${block}</p>`:previewPart(p)}
  ${installed?'<small>当前车已安装此型号</small>':''}${!p.price?btn('前往库存','inventory','primary'):btn(owned?'已拥有':possible?'购买'+(p.drive?'车架':'零件'):'还需 '+fmt(cost-save.points)+' 积分','buy','primary',!possible)}
  ${possible&&p.price&&!p.drive&&!block?btn('购买并安装','buyFit'):''}${btn('管理库存','inventory','ghost')}`)}
@@ -177,5 +183,5 @@ function repairPage(){
  let c=car(),d=c.damage,ev=parts[c.gear.eng]?.ev;
  let total=Object.values(d).reduce((s,v)=>s+repairCost(v),0);
  return screen('维修工位','service bay',`<div class="split">${panel(Object.entries(dNames).filter(([k])=>!((ev&&['turbo','clutch'].includes(k))||(!ev&&['bat','ecu'].includes(k))||k=='turbo'&&!parts[c.gear.eng]?.turbo)).map(([k,name])=>`<div class="line"><span>${ev&&k=='eng'?'电机':name}　<b>${(d[k]||0).toFixed(1)}%</b></span>${btn(d[k]?'维修 · P '+repairCost(d[k]):'完好','repair:'+k,'',!d[k]||save.points<repairCost(d[k]))}</div>`).join(''))}
- ${panel(`<h3>${frames[c.frame].name}</h3><p>显示各部件损伤比例。损伤达到阈值将导致降功率、漏气、卡挡或无法移动。高温时尽快收油降温。</p><p class="warning">${faults({damage:d,q:{ev}}).join(' · ')||'暂无故障'}</p>${btn('全部修复 · P '+fmt(total),'repair:all','primary',!total||save.points<total)}${btn('免费基础维修','repair:free')}<small>每项损伤降至 35% 以内，恢复基本行驶能力。</small>${btn('回到车库','garage','ghost')}`)}</div>`)
+ ${panel(`<h3>${frames[c.frame].name}</h3>${c.crush?.some(x=>x>0)?'<div class="impactGrid">'+[L('车头','Front'),L('车尾','Rear'),L('左侧','Left'),L('右侧','Right')].map((label,i)=>metric(label,round(c.crush[i]),'%')).join('')+'</div><small>'+L('修复车架同时恢复变形面板与漆面。','Frame repair also restores panels and paint.')+'</small>':''}<p>显示各部件损伤比例。损伤达到阈值将导致降功率、漏气、卡挡或无法移动。高温时尽快收油降温。</p><p class="warning">${faults({damage:d,q:{ev}}).join(' · ')||'暂无故障'}</p>${btn('全部修复 · P '+fmt(total),'repair:all','primary',!total||save.points<total)}${btn('免费基础维修','repair:free')}<small>每项损伤降至 35% 以内，恢复基本行驶能力。</small>${btn('回到车库','garage','ghost')}`)}</div>`)
 }

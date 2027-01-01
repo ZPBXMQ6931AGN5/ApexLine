@@ -1,0 +1,177 @@
+{
+  "format": "apex.car",
+  "version": 1,
+  "id": "snowhawk",
+  "name": "雪隼工坊 · Snowhawk",
+  "revision": 1,
+  "frames": [
+    {
+      "id": "sh1",
+      "name": "雪隼 SH-1",
+      "price": 120,
+      "mass": 1008,
+      "wb": 2.64,
+      "drive": ["AWD", "RWD"],
+      "mount": ["I", "V", "E"],
+      "bay": 3.4,
+      "batt": 95,
+      "cd": 0.625,
+      "rig": 1.14,
+      "safe": 1.16,
+      "paint": "#12978e",
+      "body": {
+        "shape": "hatch",
+        "width": 1.025,
+        "roof": 1.06,
+        "boxes": [
+          [0, 0.225, 2.18, 1.86, 0.045, 0.19, "#151e24", 3],
+          [-0.81, 0.39, 2.16, 0.21, 0.05, 0.1, "#ffb340", 4],
+          [0.81, 0.39, 2.16, 0.21, 0.05, 0.1, "#ffb340", 4],
+          [0, 0.64, -2.193, 1.44, 0.044, 0.068, "#ec2838", 14],
+          [0, 0.21, -2.139, 1.78, 0.092, 0.155, "#202931", 3],
+          [1.014, 0.364, 0, 0.035, 0.082, 1.73, "#ffa931", 0],
+          [-1.014, 0.364, 0, 0.035, 0.082, 1.73, "#ffa931", 0],
+          [0, 1.558, -0.38, 0.52, 0.158, 0.61, "#13232c", 3],
+          [0, 1.606, -0.07, 0.45, 0.05, 0.03, "#1c2426", 0]
+        ],
+        "triangles": [
+          [
+            [1.02, 0.385, 0.8],
+            [1.02, 0.385, 0.04],
+            [1.02, 0.657, 0.64],
+            "#ffb341",
+            0
+          ],
+          [
+            [-1.02, 0.385, 0.04],
+            [-1.02, 0.385, 0.8],
+            [-1.02, 0.657, 0.64],
+            "#ffb341",
+            0
+          ]
+        ]
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "r18",
+      "slot": "eng",
+      "name": "SH 1.8T",
+      "mass": 149,
+      "price": 85,
+      "kw": 202,
+      "tor": 310,
+      "cap": 346,
+      "red": 7400,
+      "idle": 900,
+      "cyl": 4,
+      "disp": 1.8,
+      "mount": "I",
+      "turbo": true,
+      "curve": [154, 226, 291, 310, 310, 301, 285, 248],
+      "cool": 1.12,
+      "rel": 1.08
+    },
+    {
+      "id": "em",
+      "slot": "eng",
+      "name": "SH Flux 215",
+      "mass": 102,
+      "price": 80,
+      "ev": true,
+      "kw": 215,
+      "tor": 405,
+      "red": 16800,
+      "efficiency": 0.967
+    },
+    {
+      "id": "mt6",
+      "slot": "box",
+      "name": "SH 6MT",
+      "mass": 52,
+      "price": 55,
+      "type": "MT",
+      "limit": 380,
+      "shift": 0.18,
+      "efficiency": 0.971,
+      "fd": 3.97,
+      "ratios": [3.63, 2.19, 1.58, 1.19, 0.96, 0.77]
+    },
+    {
+      "id": "ed2",
+      "slot": "box",
+      "name": "SH E2",
+      "mass": 48,
+      "price": 48,
+      "type": "EV",
+      "limit": 520,
+      "shift": 0.069,
+      "efficiency": 0.98,
+      "fd": 5.18,
+      "ratios": [2.32, 1.22]
+    },
+    {
+      "id": "cell",
+      "slot": "bat",
+      "name": "SH 66",
+      "mass": 284,
+      "price": 64,
+      "kwh": 66,
+      "max": 260,
+      "regen": 96,
+      "cool": 1.2
+    },
+    {
+      "id": "inverter",
+      "slot": "ecu",
+      "name": "SH Pulse",
+      "mass": 18,
+      "price": 43,
+      "max": 248,
+      "efficiency": 0.985,
+      "cool": 1.28
+    },
+    {
+      "id": "damper",
+      "slot": "sus",
+      "name": "SH Gravel",
+      "mass": 61,
+      "price": 25,
+      "damping": 1.13
+    },
+    {
+      "id": "brakes",
+      "slot": "brk",
+      "name": "SH 355",
+      "mass": 43,
+      "price": 30,
+      "force": 1.21
+    },
+    {
+      "id": "tires",
+      "slot": "tyre",
+      "name": "SH Terra",
+      "mass": 71,
+      "price": 50,
+      "grip": 1.07
+    },
+    {
+      "id": "foil",
+      "slot": "wing",
+      "name": "SH Aero",
+      "mass": 8,
+      "price": 25,
+      "area": 0.63
+    },
+    {
+      "id": "boost",
+      "slot": "nos",
+      "name": "SH Sprint",
+      "mass": 14,
+      "price": 25,
+      "duration": 5,
+      "power": 0.24
+    }
+  ]
+}

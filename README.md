@@ -1,14 +1,29 @@
 # 弧线竞速 · APEX LINE
 
-**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.6.1/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
+**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.7.0/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
 
 在跨海大桥上寻找超车机会，在山路连续发卡弯前降挡，或用同一辆车跑一场五圈耐力赛。游戏包含 16 条赛道和 30 条支路，支持中文和英文，可用键盘、触屏或手柄驾驶。
 
 A browser racing game with vehicle tuning, mountain time trials, endurance and drag racing. Choose **English** in the top bar. The online game and the standalone HTML use the same build. No installation or external assets are required to play.
 
-## v1.6.1 驾驶变化
+## v1.7.0 · 模组与驾驶
 
-- **转向辅助**按地面标线保持当前车道。手动转向时你有优先权，变道后松开方向就会保持新车道。左下角显示车道编号和接管状态。驶入对向车道时需要自己控制方向。
+[模组开发手册](MODDING.md)　·　[云上三线 SkyRoads.map](examples/SkyRoads.map)　·　[雪隼 Snowhawk.car](examples/Snowhawk.car)　·　[游戏及示例整包](https://zpbxmq6931agn5.github.io/ApexLine/ApexLine-v1.7.0.zip)
+
+解压整包，在「设置 → 外部模组 → 选择并打开模组目录」选择游戏目录或独立的模组文件夹，勾选顶层的 `.map` 和 `.car`。在线版也能直接打开本地模组目录。网页只在本地处理文件。浏览器重开后需再选择目录，勾选状态会恢复。单文件可脱离模组直接玩。地图有 9 个挂载位，赛事页底部切换 0–9 页。车辆有 1 个挂载位，带 MOD 标记的项目位于商店各分类末尾。
+
+在「单场比赛」或「自由练习」打开地图第 1 页，选 10 白岭天路，可在海拔 3180 米起步。11 河谷快线有同向交通和支路，1A 赤岩风场需要 180 积分解锁。购买雪隼 SH-1 车架、SH 1.8T 和 SH 6MT 共需 260 积分。可先导出存档再试车。
+
+- **车损**按车头、车尾、左侧和右侧记录变形。破损会影响风阻、散热、尾翼效率或方向稳定性。维修车体修复外形，其余部件分开结算。
+- **高海拔**降低空气密度。自然吸气发动机动力下降，增压可部分补偿。电机没有进气损失，轮上表现仍受散热和风阻影响。
+- **路面提示**随路况出现限速数字、慢行标线、车距确认线和过街预告。隧道内采用白实线和反光道钉。封闭试车场保留赛车标记。
+- **转向模式**在「设置 → 驾驶辅助」选择。默认车道保持。中心保持瞄准整幅道路中心，双向道路上要留意对向车流。惯性保持沿道路方向抑制横摆，不指定横向位置。
+
+To load local mods, unpack the bundle, choose **Settings → Mods → Open mod folder** and select the folder containing your packages. Tick a map or car pack. Re-select the folder after reopening the game. The game also runs standalone.
+
+## 驾驶技巧
+
+- **车道保持**按地面标线保持当前车道。手动转向时你有优先权，变道后松开方向就会保持新车道。左下角显示车道编号和接管状态。驶入对向车道时需要自己控制方向。
 - **刹车辅助**在入弯和接近同车道慢车时减速。即使全部辅助开启，仍由你给油、变道、超车、选择支路和避障。车辆不会自行绕过路障或躲避迎面来车。
 - **手刹漂移**时暂停车道保持。入弯打方向并短拉手刹，松手刹后轻补油，短按反方向收住车尾。关闭车身稳定系统后需要自己控制反打量。可以在驾驶学校第七课练习。
 
@@ -65,10 +80,11 @@ npm run grid -- 2 8 12
 | `src/tracks.js`、`src/traffic.js`、`src/pass.js`、`src/trial.js` | 路线、交通、对手、赛事和计时 |
 | `src/render.js`、`src/world.js`、`src/cars.js` | WebGL 2 着色器、场景和车辆建模 |
 | `src/ui.js`、`src/hud.js`、`src/input.js`、`src/controller.js` | 界面、仪表和输入 |
+| `src/mods.js`、`examples/`、[开发手册](MODDING.md) | 模组校验、挂载、存档隔离与实例 |
 | `src/audio/loop.mp3` | 游戏配乐，由 Sound 生成 |
 | `build.cjs`、`tests/` | 单文件打包和测试 |
 
-`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.6.1](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.6.1) 的 `game.html` 内容一致。
+`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.7.0](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.7.0) 的 `game.html` 内容一致。
 
 ## 使用许可
 

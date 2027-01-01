@@ -87,7 +87,7 @@ function fit(c,id){
 function reason(c,p){
  let r=compatible(frames[c.frame],p);if(r)return r;
  let e=parts[c.gear.eng],g=parts[c.gear.box];
- if(p.slot=='box'&&p.id!='g9'&&e&&!!e.ev!==(p.type=='FIXED'))return e.ev?'电机可配固定齿比或 4AT':'固定齿比仅限电机';
+ if(p.slot=='box'&&p.id!='g9'&&e&&!!e.ev!==(p.type=='FIXED'||!!p.eDrive))return e.ev?'电机可配固定齿比或 4AT':'固定齿比仅限电机';
  if(p.slot=='nos'&&e?.ev)return '氮气系统仅适用于燃油发动机';
  if(['bat','ecu'].includes(p.slot)&&e&&!e.ev)return '请先安装电机';
  return ''
@@ -101,9 +101,9 @@ function needed(c){
 function config(c){
  let f=frames[c.frame],{eng,box,sus,brk,tyre,bat,ecu}=c.gear,e=parts[eng],g=boxFor(e,parts[box]),t=c.t,
  mass=f.mass+(c.drive=='AWD'?78:c.drive=='RWD'?24:0)+Object.values(c.gear).reduce((s,id)=>s+(parts[id]?.mass||0),0);
- const wing=c.gear.wing?(.21+.053*t.incidence):0;
+ const wing=c.gear.wing?(.21+.053*t.incidence)*(parts[c.gear.wing].area/.55):0;
  return {wing,nos:!e?.ev&&parts[c.gear.nos]||null,f,e,g,t,fixed:g?.type=='FIXED',ev:!!e?.ev,mt:g?.type=='MT',bat:parts[bat],ecu:parts[ecu],mass,front:c.drive=='FWD'?1:c.drive=='RWD'?0:t.split*.01,
- brake:parts[brk]?.level?1.18:1,r:.316+(t.width-215)*.00016,cd:f.cd+(t.ride-125)*.0007+wing*(.038+.005*t.incidence),mu:(1.055+(t.width-215)*.0014)*(parts[tyre]?.level?1.04:1),aids:null}
+ damper:parts[sus]?.damping??1,brake:parts[brk]?.force??(parts[brk]?.level?1.18:1),r:.316+(t.width-215)*.00016,cd:f.cd+(t.ride-125)*.0007+wing*(.038+.005*t.incidence),mu:(1.055+(t.width-215)*.0014)*(parts[tyre]?.grip??(parts[tyre]?.level?1.04:1)),aids:null}
 }
 function torque(q,n,stock=false){
  let {e,t}=q;if(e.ev)return min(e.tor,t.tor,min(e.kw,t.power,q.ecu.max,min(q.bat.max,t.discharge)*q.ecu.eff*e.eff)*9550/max(1,n));
@@ -116,7 +116,7 @@ const damageKeys=q=>['body','cool','eng','box','sus','brk','tyre',...(q.ev?['bat
 const assists={autoClutch:true,autoShift:true,abs:true,tcs:true,esc:true,steer:true,brake:false,launch:true};
 const defaultKeys={gas:'KeyW ArrowUp',brake:'KeyS ArrowDown',left:'KeyA ArrowLeft',right:'KeyD ArrowRight',deep:'Space',hand:'KeyH',nos:'KeyN',pit:'KeyI',clutch:'ShiftLeft',up:'NumpadAdd Equal KeyE',down:'NumpadSubtract Minus KeyQ',N:'Numpad0 Digit0',R:'NumpadDecimal KeyB',P:'Numpad9 KeyP',D:'NumpadEnter KeyF',S:'NumpadDivide KeyT',M:'NumpadMultiply KeyM',cam:'KeyC',reset:'KeyR',pause:'Escape',tel:'KeyV',map:'KeyZ'};
 for(let n=1;n<=8;n++)defaultKeys[n]='Numpad'+n+' Digit'+n;
-const options=()=>({a:{...assists},keys:{...defaultKeys},difficulty:1,hillTraffic:1,practiceTraffic:1,ghost:true,quality:0,scale:100,distance:430,base:.5,sens:1,camera:0,map:0,zoom:1,tel:false,unit:0,ui:1,sub:true,color:false,touch:false,hideTouch:false,padDead:12,padLayout:0,padLinks:[],buzz:true,lang:0,vol:{master:72,engine:73,road:55,gear:60,siren:50,music:35}});
+const options=()=>({a:{...assists},keys:{...defaultKeys},steering:0,difficulty:1,hillTraffic:1,practiceTraffic:1,ghost:true,quality:0,scale:100,distance:430,base:.5,sens:1,camera:0,map:0,zoom:1,tel:false,unit:0,ui:1,sub:true,color:false,touch:false,hideTouch:false,padDead:12,padLayout:0,padLinks:[],buzz:true,lang:0,vol:{master:72,engine:73,road:55,gear:60,siren:50,music:35}});
 function fresh(){
  let c=makeCar(),items={},id=0;for(let part of ['e0','e1','g0','g1','sus0','brk0','tyre0'])items[++id]={part,wear:{}};
  c.refs={eng:1,box:3,sus:5,brk:6,tyre:7};
@@ -133,8 +133,9 @@ function detach(c,k){
 function install(c,i){
  let it=save.items[i],p=parts[it.part],k=p.slot;
  if(owner(i)||reason(c,p))return false;
+ if(p.pack&&c.frame<baseFrames&&!modded(c))c.beforeMod=plainCar(c);
  if(k=='eng'){
-  if(c.gear.box&&c.gear.box!='g9'&&(parts[c.gear.box].type=='FIXED')!==!!p.ev)detach(c,'box');
+  if(c.gear.box&&c.gear.box!='g9'&&(parts[c.gear.box].type=='FIXED'||!!parts[c.gear.box].eDrive)!==!!p.ev)detach(c,'box');
   if(!p.ev){detach(c,'bat');detach(c,'ecu')}else if(c.gear.nos)detach(c,'nos')
  }
  detach(c,k);fit(c,p.id);c.refs[k]=+i;Object.assign(c.damage,it.wear);return true
@@ -165,6 +166,8 @@ function migrate(input){
  if(input.version<7&&Object.entries(input.settings?.keys||{}).some(([k,v])=>k!='pit'&&String(v).split(' ').includes('KeyI')))s.settings.keys.pit='';
  if(!Array.isArray(s.unlocked)||s.unlocked.some(i=>!Number.isInteger(i)||i<10||i>15)||new Set(s.unlocked).size!==s.unlocked.length)throw Error('赛道授权错误');
  if(input.version<7&&Object.entries(input.settings?.keys||{}).some(([k,v])=>k!='nos'&&String(v).split(' ').includes('KeyN')))s.settings.keys.nos='';
+ for(let k of ['modGarage','modLicenses'])if(s[k]!=null&&(typeof s[k]!='object'||Array.isArray(s[k])))throw Error('mod save');
+ if(![0,1,2].includes(s.settings.steering))s.settings.steering=0;
  if(![0,1,2].includes(s.settings.camera))s.settings.camera=0;
  if(![0,1].includes(s.settings.lang))s.settings.lang=0;
  if(![3,6,7,9].includes(s.hill)||![0,1,2].includes(s.stage))throw Error('设置错误');
@@ -174,12 +177,13 @@ function migrate(input){
  s.ghosts=typeof validGhost=='function'?Object.fromEntries(Object.entries(s.ghosts||{}).filter(([k,g])=>validGhost(k,g,s))):{};
  const validWear=d=>!!d&&Object.entries(d).every(([k,v])=>Object.hasOwn(dNames,k)&&Number.isFinite(v)&&v>=0&&v<=100);
  const nums=(obj,keys)=>keys.every(k=>Number.isFinite(obj[k]));
- if(!Number.isSafeInteger(s.id)||s.id<7||!Number.isInteger(s.active)||s.cars.length>3||s.cars[0].frame!==0||new Set(s.cars.map(c=>c.frame)).size!==s.cars.length)throw Error('车辆数量错误');
+ if(!Number.isSafeInteger(s.id)||s.id<7||!Number.isInteger(s.active)||s.cars.length>frames.length||s.cars[0].frame!==0||new Set(s.cars.map(c=>c.frame)).size!==s.cars.length)throw Error('车辆数量错误');
  for(let [k,p] of Object.entries(fresh().items))if(s.items[k]?.part!==p.part)throw Error('基础装备缺失');
  for(let [id,it] of Object.entries(s.items)){
   if(!Object.hasOwn(parts,it.part)||!validWear(it.wear)||+id>s.id||!Number.isSafeInteger(+id)||Number(id)<1||String(+id)!==id)throw Error('库存错误')
  }
  for(let c of s.cars){
+  if(!Array.isArray(c.crush)||c.crush.length!==4||!c.crush.every(x=>Number.isFinite(x)&&x>=0&&x<=100))delete c.crush;
   if(!Number.isInteger(c.frame)||!validWear(c.damage)||!frames[c.frame]?.drive.includes(c.drive)||!/^#[a-f\d]{6}$/i.test(c.paint)||!c.refs||!c.damage)throw Error('车辆错误');
   for(let [k,x] of Object.entries(c.refs)){if(!Number.isInteger(x)||!Object.hasOwn(slots,k)||seen.has(x)||s.items[x]?.part!==c.gear[k]||parts[c.gear[k]].slot!==k||reason(c,parts[c.gear[k]]))throw Error('装备冲突');seen.add(x)}
   for(let k of Object.keys(c.gear))if(!c.refs[k])throw Error('装备不匹配');

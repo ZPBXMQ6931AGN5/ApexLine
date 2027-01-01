@@ -26,7 +26,7 @@ function leaveRace(){
  if(race&&!race.practice&&!race.over)commitDamage();if(dirtySettings){persist();dirtySettings=false}
  race=null;paused=false;clearInput();touch.innerHTML='';ctx.clearRect(0,0,W,H);resize()
 }
-function commitDamage(){if(race&&!race.practice){car().damage={...race.me.damage};wearOut(car());persist()}}
+function commitDamage(){if(race&&!race.practice){car().damage={...race.me.damage};car().crush=race.me.crush.slice();wearOut(car());persist()}}
 function begin(id,runMode=mode,c=car()){
  if(!licensed(id))return toast(L('请先解锁这条赛道。','Unlock this circuit first.'));
  if(runMode=='endurance'&&roads[id].laps<2)return;
@@ -48,7 +48,7 @@ function begin(id,runMode=mode,c=car()){
 function pause(on){
  if(!race||race.over||!['drive','pause','settings'].includes(page))return;
  paused=on;clearInput();page=on?'pause':'drive';
- if(!on){last=mark=performance.now();framesSince=0;acc=0;race.me.a=race.mode=='school'?race.me.a:{...opts.a};race.me.sens=opts.sens}
+ if(!on){last=mark=performance.now();framesSince=0;acc=0;race.me.a=race.mode=='school'?race.me.a:{...opts.a,steering:opts.steering};race.me.sens=opts.sens}
  renderUI()
 }
 function pausePage(){
@@ -131,7 +131,7 @@ function recoverCar(){
   let other=owner(id);if(other)detach(other,parts[save.items[id].part].slot);install(first,id)
  }
  first.drive='FWD';first.t=stockTune();
- for(let k of Object.keys(first.damage))first.damage[k]=min(35,first.damage[k]);wearOut(first);persist();go('garage')
+ for(let k of Object.keys(first.damage))first.damage[k]=min(35,first.damage[k]);if(first.crush)first.crush=first.crush.map(x=>min(x,35));wearOut(first);persist();go('garage')
 }
 function action(code){
  const [act,v]=code.split(':'),j=+v,c=car();
@@ -179,10 +179,13 @@ function action(code){
    const cost=unlockCost(j);if(!cost||licensed(j)||save.points<cost)return;
    return ask(L('解锁进阶赛道','Unlock circuit'),`<p>${routeCode(j)}　${roads[j].name}</p>${line('改装积分',fmt(save.points)+' → '+fmt(save.points-cost))}<small>${L('一次解锁，单场、练习和耐力赛通用。','Unlock once for Races, Practice and Endurance.')}</small>`,()=>{
     if(licensed(j)||save.points<cost)return;
-    save.points-=cost;save.unlocked.push(j);save.track=j;persist();renderUI();toast(L('赛道已解锁','Circuit unlocked'))
+    save.points-=cost;if(j<16)save.unlocked.push(j);else (save.modLicenses??={})[mapSpecs.get(j).key]=true;save.track=j;persist();renderUI();toast(L('赛道已解锁','Circuit unlocked'))
    })
   }
-  case 'route':if(roads[j])save.track=j;break;
+  case 'mapPage':{
+   let choice=pageTracks(j,mode=='endurance')[0];if(choice){save.track=choice.id;delete save.lastRoute}break
+  }
+  case 'route':if(roads[j]){save.track=j;delete save.lastRoute}break;
   case 'mode':if(!raceModes[j])return;mode=raceModes[j];if(mode=='endurance'&&roads[save.track].laps==1)save.track=0;break;
   case 'resetCup':return ask('重置锦标赛','本赛季积分和站次将清零，已获得的改装积分保留。',()=>{save.series=null;persist();renderUI()});
   case 'start':return begin(j);
@@ -209,7 +212,7 @@ function action(code){
    for(let k of Object.keys(nd))if(all||k==v){
     if(v!='free')cost+=repairCost(nd[k]);nd[k]=v=='free'?min(35,nd[k]):0
    }
-   if(cost<=save.points){c.damage=nd;save.points-=cost;wearOut(c);toast('维修完成')}break
+   if(cost<=save.points){c.damage=nd;if(all||v=='body')c.crush=(c.crush||[]).map(x=>min(x,nd.body||0));save.points-=cost;wearOut(c);toast('维修完成')}break
   }
   case 'section':if(page=='tune'&&section==1&&tune&&ratiosError())return toast(ratiosError());section=j;break;
   case 'stage':case 'rubber':case 'preset':case 'applyTune':case 'defaultTune':case 'smooth':case 'tryout':return tuneAction(act,v);
@@ -217,6 +220,11 @@ function action(code){
   case 'nextBrief':if(++lessonStep>=2)return completeLesson();break;
   case 'skipLesson':leaveRace();return go('school');
   case 'diff':opts.difficulty=j;break;
+  case 'modFolder':return pickMods();
+  case 'modRefresh':return pickMods(true);
+  case 'modToggle':return toggleMod(j);
+  case 'modClear':return clearMods();
+  case 'steering':if([0,1,2].includes(j))opts.steering=j;break;
   case 'mapSetting':opts.map=j;break;
   case 'camera':opts.camera=j;break;
   case 'unit':opts.unit=j;break;

@@ -34,7 +34,7 @@ function wheelGeo(detail){
  return g.upload()
 }
 function carGeo(id,cop=false,lite=false,ev=false,wing=0){
- const g=new Geo(),f=frames[id],wb=f.wb*.5,hatch=id==2,sedan=id==1,paint=cop?0xf2f4ff:0xffffff;
+ const g=new Geo(),f=frames[id],wb=f.wb*.5,style=f.body?.shape??id,hatch=style==2,sedan=style==1,paint=cop?0xf2f4ff:0xffffff;
  let rise=hatch?.14:sedan?.065:0;
  const table=[[-2.19,.78,.78],[-2.11,.922,.875],[-1.94,.974,.914],[-1.66,.992,.94],[-1.35,1,.952],[-1,.979,.942],[-.64,.944,.927],[0,.928,.903],[.54,.936,.885],[.96,.97,.88],[1.31,.99,.87],[1.62,.964,.837],[1.91,.91,.764],[2.11,.79,.7],[2.20,.605,.64]];
  const at=z=>{
@@ -141,7 +141,7 @@ function carGeo(id,cop=false,lite=false,ev=false,wing=0){
  }
  for(let s of [-1,1]){
   g.box(0,.391,s*2.245,.512,.146,.026,0x111925,3);
-  g.label([-.232,.453,s*2.26],[.232,.453,s*2.26],[.232,.332,s*2.26],[-.232,.332,s*2.26],id+1,0xf7f9fc,s==1);
+  g.label([-.232,.453,s*2.26],[.232,.453,s*2.26],[.232,.332,s*2.26],[-.232,.332,s*2.26],style+1,0xf7f9fc,s==1);
  }
  g.box(0,.864+rise*.49,-2.117,1.77,.045,.164,dark,3);
  if(wing){
@@ -163,6 +163,16 @@ function carGeo(id,cop=false,lite=false,ev=false,wing=0){
   g.box(0,y,z,1.984,.05,.286,dark,3)
  }
  if(cop){g.box(0,1.53,-.21,1.3,.085,.306,dark,3);for(let s of [-1,1])g.box(s*.323,1.599,-.21,.613,.075,.28,s>0?0xff1525:0x178cff,15)}
+ if(f.body){
+  const {width,roof,boxes,triangles,replace}=f.body;
+  if(replace)g.arr.length=0;
+  for(let i=0;i<g.arr.length;i+=12){
+   g.arr[i]*=width;g.arr[i+1]+=max(0,g.arr[i+1]-.86)*(roof-1);g.arr[i+3]/=width;
+   if(g.arr[i+1]>.86)g.arr[i+4]/=roof
+  }
+  for(let [x,y,z,w,h,l,col,mat,angle] of boxes)g.box(x,y,z,w,h,l,col,mat,angle);
+  for(let [a,b,c,col,mat] of triangles)g.tri(a,b,c,col,mat)
+ }
  return g.upload()
 }
 function model(id,cop,lite,ev,wing){
@@ -237,12 +247,14 @@ function civilianModel(c,lite){
  if(cab){g.box(0,top+.092,-.21,.56,.148,.28,0xffdc64,4);g.box(0,top+.096,-.36,.38,.062,.028,0x1c272d)}
  return meshes[key]=g.upload()
 }
-function carDraw(c,P,h,pitch,roll,spin,steer,brake,cop=false,lite=false,wheels=null){
+function carDraw(c,P,h,pitch,roll,spin,steer,brake,cop=false,lite=false,wheels=null,damage=c.crush){
  let obj=basis(h,pitch,roll),y=(c.t.ride-125)*.001;
+ if(damage)gl.uniform4f(loc.crush,...damage.map(v=>v*.01));
  gl.uniform1f(loc.brakes,brake);draw(c.civil!=null?civilianModel(c,lite):model(c.frame,cop,lite,!!parts[c.gear.eng]?.ev,c.gear.wing?round(c.t.incidence):0),add(P,[0,y,0]),obj,rgb(c.paint));
+ if(damage)gl.uniform4f(loc.crush,0,0,0,0);
  let wheel=meshes['w'+lite]||(meshes['w'+lite]=wheelGeo(!lite));
  for(let j of [-1,1])for(let k of [-1,1]){
-  let o=add(P,transform(obj,j*.871,.339,frames[c.frame].wb*.5*k));
+  let o=add(P,transform(obj,j*.871*(frames[c.frame].body?.width??1),.339,frames[c.frame].wb*.5*k));
   let rot=matMul(obj,basis((j<0?PI:0)+(k>0?steer:0),-j*(wheels?wheels[(k>0?0:2)+(j>0?1:0)].rot:spin),0));
   let w=c.t.width/215;rot[0]*=w;rot[1]*=w;rot[2]*=w;
   draw(wheel,o,rot)

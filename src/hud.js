@@ -13,6 +13,8 @@ function aidStrip(b,y){
  let status='',color=dim;
  if(b.a.steer){
   if(g.state=='lane'){status=L('车道 ','Lane ')+g.number+'/'+g.count;color=mint}
+  else if(g.state=='center'){status=L('中心保持','Centre');color=mint}
+  else if(g.state=='inertia'){status=L('惯性保持','Inertia');color=mint}
   else if(g.state=='ramp'){status=L('匝道','Ramp');color=mint}
   else if(g.state=='manual')status=L('手动转向','Manual');
   else if(g.state=='slide')status=L('车道暂停','Suspended');
@@ -267,7 +269,7 @@ function hudDraw(r){
   let wd=min(w*.29,420),py=mirror?9:26;rect(w*.5-wd/2,py,wd,5,'#111e2c7a');rect(w*.5-wd/2,py,wd*sat((b.s-road.start)/(road.finish-road.start)),5,accent);
   let dist=max(0,road.distance(b.s,road.checkpoint(b.cp),b.branch)),p=road.sample(b.s,b.branch),s=wrap(b.s,road.len),f=road.forks.find(t=>t.start-s>0&&t.start-s<320),grade=round(100*p.grade);
   let zone={T:'隧道',A:p.f?.short?'近道':'绕行',B:'桥梁',V:'高架'}[p.zone];
-  let msg=(road.root?shortDist(p.y)+' ALT':km(b.metres))+'　'+(zone||(road.strip?2:round(p.lanes))+' 车道')+'　'+(grade>0?'+':'')+grade+'%';
+  let msg=(road.root||road.altitude?shortDist(b.alt)+' ALT':km(b.metres))+'　'+(zone||(road.strip?2:round(p.lanes))+' 车道')+'　'+(grade>0?'+':'')+grade+'%';
   let topY=mirror?h*.137:small?75:77;
   if(f){
    let delta=round(abs(f.diff)),dir=f.side==1?'靠右 ↗':'↖ 靠左';
@@ -318,14 +320,15 @@ function hudDraw(r){
  aidStrip(b,by+(small?16:19));
  ctx.restore();
  if(opts.tel){
-  let tx=x,ty=heatY+(r.police.length?48:5);rect(tx,ty,259,169);
+  let tx=x,ty=heatY+(r.police.length?48:5);rect(tx,ty,259,192);
   [fps.toFixed(0)+' FPS  ·  '+round(b.torque)+' N·m  ·  '+(q.mt?'离合 '+round(b.cl*100)+'%':q.g.type=='DCT'?'离合 '+round(b.clTemp)+'°C':q.g.name),
   '纵向 '+(b.ax/9.81).toFixed(2)+' G　侧向 '+(b.ay/9.81).toFixed(2)+' G',
   '滑移 '+b.wheels.map(l=>round(l.slip*100)+'%').join('  '),
   '刹车 '+round(b.bTemp)+'°C　动力 '+round(b.temp)+'°C',
   q.ev?L('电控 ','Ctrl ')+round(b.et)+'°C　电池 '+round(b.bt)+'°C':'换挡 '+round(q.g.shift*1000)+' ms　容量 '+q.g.limit+' Nm',
    L('制动力 ','Braking ')+round(b.fade*100)+'%  ·  '+(q.ev?L('回收 ','Regen ')+round(b.regen)+' kW':L('离合 ','Clutch ')+round(b.clTemp)+'°C / '+round(b.damage.clutch||0)+'%'),
-   L('下压力 ','Downforce ')+round(b.downforce)+' N  ·  '+L('发动机制动 ','Overrun ')+round(b.retard)+' kW'].forEach((s,j)=>hudText(s,tx+11,ty+17+j*23,13,'#d6e2ed','left','bold',238))
+   L('下压力 ','Downforce ')+round(b.downforce)+' N  ·  '+L('发动机制动 ','Overrun ')+round(b.retard)+' kW',
+   'ALT '+round(b.alt)+' m · '+L('空气 ','Air ')+round(b.air*100)+'% · '+(q.ev?'EV':L('进气 ','Intake ')+round(b.breathing*100)+'%')].forEach((s,j)=>hudText(s,tx+11,ty+17+j*23,13,'#d6e2ed','left','bold',238))
  }
  let issues=faults(b),msg=b.stall?'熄火 · '+(usingPad()?padKey('reset'):isTouch()?'轻点复位':keyText('reset'))+' 重新点火':b.h&&abs(b.h)>1.68||b.v< -1?'逆行':r.busted>0?'正在被截停！':b.alertT>0?b.alert:b.launch?'弹射准备完成':warnHeat?'温度过高 · 收油降温':b.fade<.86?L('制动衰减 · 剩余 ','Brake fade · ')+round(b.fade*100)+'%':b.clSlip>.15?L('离合打滑 ','Clutch slip ')+round(b.clTemp)+'°C':b.bTemp>390?'刹车高温':b.limp?'降功率保护':issues[0]||((dmg>48)?'部件磨损严重':'');
  if(msg){let ty=training?h*.58:max(196,h*(road.stint?.315:.26));rect(w/2-185,ty-20,370,39);hudText(msg,w/2,ty,18,orange,'center','bold',346)}

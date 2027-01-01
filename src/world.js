@@ -12,11 +12,12 @@ const skies=[
  [0x552739,0xf47940,0xffb886,.37,0x4c3c3c,0x392e32]
 ];
 function skyDraw(id,studio=false){
- gl.uniform1i(loc.opposing,!studio&&twoWay(id));gl.uniform1i(loc.strip,!studio&&!!world?.road.strip);
- let [top,bot,sun,night]=skies[id];gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.uniform1i(loc.opposing,!studio&&twoWay(world?.road.id??id));gl.uniform1i(loc.strip,!studio&&!!world?.road.strip);
+ let custom=!studio&&world?.road.mod;
+ let [top,bot,sun,night]=custom?.sky||skies[id];gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.uniform1i(loc.studio,studio);gl.uniform1f(loc.time,showTime);gl.uniform1f(loc.level,quality);
  gl.uniform1f(loc.night,night);gl.uniform1f(loc.fogdist,studio?162:range*(id==3||id==7?.78:1));
- gl.uniform1f(loc.biome,id);gl.uniform1f(loc.wet,roads[id].wet);
+ gl.uniform1f(loc.biome,id);gl.uniform1f(loc.wet,studio?0:world?.road.wet??roads[id].wet);
  gl.uniform3fv(loc.skycol,rgb(top));gl.uniform3fv(loc.horizon,rgb(bot));gl.uniform3fv(loc.suncol,rgb(sun));
  gl.uniform3fv(loc.lightDir,unit(studio?[-.4,.88,.63]:[.51,[.6,.25,.45,.18,.21,.35,.38,.59,.24,.16][id],.9]));
  if(!studio)setRidges(id)
@@ -179,7 +180,7 @@ function groundField(road){
     let a=prev[j-1],b=prev[j],c=row[j],d=row[j-1];
     let slope=max(abs(a[1]-b[1]),abs(b[1]-c[1]),abs(c[1]-d[1]),abs(d[1]-a[1]));
     let steep=slope>7,water=id==2&&max(a[1],b[1],c[1],d[1])<=floorY+.01||p?.zone=='B'&&[5,7,8].includes(id)&&slope<5;
-    let m = water&&id!=8?11:steep?23:12,col=water?(id==8?0xa6bfcf:id==2?0x167b9e:0x285562):steep?rock:groundPalette[id]?.[p?.kind]||gt;
+    let m = water&&id!=8?11:steep?23:12,col=water?(id==8?0xa6bfcf:id==2?0x167b9e:0x285562):steep?(road.mod?.rock??rock):road.mod?.ground??(groundPalette[id]?.[p?.kind]||gt);
     g.tri(a,b,c,col,m);g.tri(a,c,d,col,m)
    }
    prev=row
@@ -578,7 +579,7 @@ function rearMirror(r,O,h,grade,roll){
   let p=r.road.sample(b.s,b.branch),o=r.road.pos(b.s,b.x,.025,b.branch);
   if(!visible(o))continue;
   let heading=p.h+b.h,slope=p.grade*cos(b.h)-p.bank*sin(b.h);
-  carDraw(b.c,o,heading,slope+b.pitch,b.roll-p.bank*cos(b.h),b.rot,b.steer,b.brake,b.kind=='cop',true);
+  carDraw(b.c,o,heading,slope+b.pitch,b.roll-p.bank*cos(b.h),b.rot,b.steer,b.brake,b.kind=='cop',true,null,b.crush);
   shadows.push([o,heading,slope,-p.bank*cos(b.h)])
  }
  for(let z of r.blocks)if(!z.broken&&r.me.s-z.s>0&&r.me.s-z.s<180)barrierDraw(r.road,z);
@@ -620,7 +621,7 @@ function raceDraw(r,alpha){
   let h=p.h+b.prevH+ang(b.h-b.prevH)*alpha,dist=hypot(...sub(origin,eye));
   if(!first&&b!==me&&dist<3.22)continue;
   let slope=Math.atan(p.grade)*cos(h-p.h)-p.bank*sin(h-p.h),crossFall=-p.bank*cos(h-p.h)-p.grade*sin(h-p.h);
-  contacts.push([origin,h,slope,crossFall]);carDraw(b.c,origin,h,slope+b.pitch,b.roll+crossFall,mix(b.prevRot,b.rot,alpha),b.steer,max(b.brake,b.slide.lock),b.kind=='cop',dist>[34,53,74,91][quality],b.wheels)
+  contacts.push([origin,h,slope,crossFall]);carDraw(b.c,origin,h,slope+b.pitch,b.roll+crossFall,mix(b.prevRot,b.rot,alpha),b.steer,max(b.brake,b.slide.lock),b.kind=='cop',dist>[34,53,74,91][quality],b.wheels,b.crush)
  }
  drawSurroundings();backdrop();for(let k of contacts)shadow(...k);slideParticles(r);
  if(opts.ghost&&r.trial?.pb)drawGhost(r,O);

@@ -94,11 +94,14 @@ function hillHeight(id,length){
 }
 // Six independently surveyed circuits. IDs are stable save keys, themes choose
 // landscape and lighting assets only. All public two-way exits are on the right.
-const routeCode=id=>id>=10?'0'+String.fromCharCode(55+id):pad(id);
-const unlockCost=id=>[2400,3600,4800,6200,7600,9000][id-10]||0;
-const licensed=id=>!!roads[id]&&(id<10||save.unlocked.includes(id));
-const terrainId=id=>[2,1,3,7,8,9][id-10]??id;
-const twoWay=id=>![0,1,5].includes(terrainId(id));
+// Ten pages, with a 4-bit local route number. IDs 0..15 stay unchanged.
+const mapSpecs=new Map(),routePage=id=>floor(id/16),routeCode=id=>''+routePage(id)+(id%16).toString(16).toUpperCase();
+const unlockCost=id=>mapSpecs.get(id)?.price??([2400,3600,4800,6200,7600,9000][id-10]||0);
+const licensed=id=>id<16?!!roads[id]&&(id<10||save.unlocked.includes(id)):
+ mapSpecs.has(id)&&(!unlockCost(id)||!!save.modLicenses?.[mapSpecs.get(id).key]);
+const terrainId=id=>mapSpecs.get(id)?.biome??([2,1,3,7,8,9][id-10]??id);
+const twoWay=id=>mapSpecs.has(id)?mapSpecs.get(id).traffic.direction=='both':![0,1,5].includes(terrainId(id));
+const openRoad=id=>!!id&&mapSpecs.get(id)?.traffic.direction!='none';
 routes.push(
  ['白帆海峡','跨海环路','晴空','清晨',3,0,2,8,1,0,.02,
  [[0,0],[0,220],[49,269],[146,262],[226,357],[315,353],[348,248],[271,188],[282,148],[491,137],[481,10],[326,-25],[224,47],[148,19],[119,-115],[0,-102]]],
@@ -133,7 +136,8 @@ hillProfiles[12]=[[190,0],[1290,104],[2400,214],[3380,334],[4600,473],[5760,578]
 hillProfiles[13]=[[165,0],[1210,92],[2160,191],[3000,110],[4600,278],[5430,306],[6480,194],[7640,310],[8840,168],[9950,68],[11730,238],[12750,156],[14210,302],[15720,145],[16680,199],[18280,5]];
 hillProfiles[15]=[[190,0],[1710,145],[3340,252],[4350,368],[5230,306],[6750,472],[8180,629],[9260,517],[10120,571],[11230,434],[13280,228],[14900,156],[15920,233],[17050,364],[18820,552],[20400,669],[21520,537],[22690,409],[24100,475],[25240,357],[26840,169],[28200,4]];
 function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,points],id,strip=false){
- let [goal,lanes,amp,radius,wave,period,desc]=circuitSpec[id],full=laps==1?goal/.907:goal;
+ const mod=mapSpecs.get(id);
+ let [goal,lanes,amp,radius,wave,period,desc]=mod?.spec||circuitSpec[id],full=laps==1&&!mod?goal/.907:goal;
  let poly=points.map(([x,z])=>({x:x*10,z:z*10})),cnt=poly.length;
  let raw=[],total=0;
  function addPoint(x,z){
@@ -146,7 +150,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   if(abs(turn)<.035){addPoint(p.x,p.z);continue}
   let hairpin=id===12||id==3&&i>=3&&i<=14||id==3&&(i>=21&&i<=24||i>=32&&i<=35);
   let trim=hairpin?.497:.45;
-  let t=Math.tan(abs(turn)/2),d=min(t*radius*(hairpin?1.35:1+.32*sin(i*17+id)),trim*hypot(p.x-a.x,p.z-a.z),trim*hypot(b.x-p.x,b.z-p.z)),r=d/t*sign(turn);
+  let t=Math.tan(abs(turn)/2),d=min(t*radius*(mod?1:hairpin?1.35:1+.32*sin(i*17+id)),trim*hypot(p.x-a.x,p.z-a.z),trim*hypot(b.x-p.x,b.z-p.z)),r=d/t*sign(turn);
   let cx=p.x-d*sin(h)+r*cos(h),cz=p.z-d*cos(h)-r*sin(h);
   let count=ceil(abs(turn*r)/2.7);
   for(let j=0;j<=count;j++){let a=h+turn*j/count;addPoint(cx-r*cos(a),cz+r*sin(a))}
@@ -165,8 +169,8 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  for(let i=0;i<N;i++)get(i).k=ang(get(i+4).h-get(i-4).h)/(8*seg);
  // Pick quiet, nearly straight tangents for the interchanges. One bypass cuts
  // across a main-line bend, the other follows a longer outer arc.
- let forks=[],spans=structures[id];
- if(id){
+ let forks=mod?copy(mod.forks):[],spans=mod?.spans||structures[id];
+ if(id&&!mod){
   let early=[0,440,1150,405,580,860,340,1050,490,410,290,510,255,310,530,380][id];
   for(let n=0;n<2;n++){
    let short=!!((id+n)%2),side=twoWay(id)?1:n?-1:1;
@@ -188,6 +192,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  for(let i=0;i<N;i++){
   let p=get(i),s=i*seg,u=i/N*TAU,gate=ease((min(s,full-s)-(id?82:960))/242),phase=s*TAU/period;
   let y=amp*(.55*(1-cos(u*2))+.23*(1-cos(u*5))+.067*(1-cos(u*11)))+gate*(id==0?2:id==2?3:id==5?2.3:id==1?4:id==4?5:5.6)*sin(s/155);
+  if(mod)y=mod.heightAt(s);
   let offset=wave*gate*(sin(phase+.62*sin(phase*.32))*.77+.23*cos(phase*1.83))*(.73+.27*cos(u*8));
   if(id==3||id>=10){ 
    // Fade out oscillations before entering the tight radii.
@@ -197,7 +202,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   for(let f of forks){
    let t=(s-f.at)/f.D,shape=sin(sat(t)*PI)**3;
    offset*=ease(max(f.at-s,s-f.at-f.D)/210);
-   if(t>=0&&t<=1){p.f=f;p.t=t;p.shape=shape;offset=f.short?-f.side*shape*f.amp:-f.side*shape*(id%3==1?43:32)*sin(TAU*t*2.8)}
+   if(t>=0&&t<=1){p.f=f;p.t=t;p.shape=shape;offset=f.short?-f.side*shape*f.amp:-f.side*shape*(mod?0:id%3==1?43:32)*sin(TAU*t*2.8)}
   }
   if(strip===true){offset=0;y=0}
   p.x0=p.x;p.z0=p.z;p.x+=cos(p.h)*offset;p.z-=sin(p.h)*offset;p.y=y
@@ -220,7 +225,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  }
  const scale=full/cum;
  let li=0;
- const baseWidth=n=>n*(id==0?2:1.79)+(id==0?0:.29);
+ const baseWidth=n=>mod?n*mod.laneWidth*.5:n*(id==0?2:1.79)+(id==0?0:.29);
  for(let i=0;i<N;i++){
   let s=i*seg;while(li<N-1&&get(li+1).s<s/scale)li++;
   let a=get(li),b=get(li+1),k=(s/scale-a.s)/((li==N-1?cum:b.s)-a.s);
@@ -248,7 +253,8 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  // One outer lane at a time. Reserve enough clear road for the taper,
  // approach arrows and a steady section before the next change.
  const tapers=[],half=92;
- for(let j=1;j<lanes.length;j++){
+ if(mod)tapers.push(...mod.tapers);
+ else for(let j=1;j<lanes.length;j++){
   let a=lanes[j-1],b=lanes[j],n=abs(b-a),dir=sign(b-a);
   for(let k=0;k<n;k++){
    let target=goal*(j-.5)/(lanes.length-1)+(k-(n-1)/2)*510;
@@ -275,6 +281,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   p.w=baseWidth(p.lanes)
  }
  for(let f of forks){
+  if(mod&&(!Number.isFinite(f.i)||f.j-f.i<35||!pts[f.j+1]))throw Error('fork length');
   f.start=f.i*seg;f.end=f.j*seg;f.w=f.lanes==1?2.12:3.65;f.extra=2*(f.w+verge);f.len=0;
   let first=pt(f.i),last=pt(f.j),n=round(146/seg);
   for(let i=f.i-n;i<=f.j+n;i++){
@@ -349,7 +356,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  let hazards=pts.filter((p,i)=>abs(p.k)>.005&&i%7==0),line=pts.filter((p,i)=>p.s<goal&&i%7==0);
  line.push({...sample(goal),s:goal});
  let grades=pts.map(p=>abs(p.grade)),maxGrade=round(max(...grades)*100);
- return {...features,checkpoint:n=>n*interval,start:0,name,id,kind,weather,tod,civ,cops,laps,width:pts[0].w,mu,wet,rough,pts,seg,len,lapLen,finish,nCP,interval,pt,sample,pos,distance,hazards,crossing,forks,line,spans,lanes,tapers,desc,maxGrade}
+ return {...features,altitude:mod?.altitude||0,mod,checkpoint:n=>n*interval,start:0,name,id,kind,weather,tod,civ,cops,laps,width:pts[0].w,mu,wet,rough,pts,seg,len,lapLen,finish,nCP,interval,pt,sample,pos,distance,hazards,crossing,forks,line,spans,lanes,tapers,desc,maxGrade}
 }
 const roads=routes.map(buildRoad),paints=['#ff4922','#23a5ed','#efece6','#ffbf12','#43d4b4','#853ccd','#71819b','#eb2862'];
 const rivals=['林驰','RUI','乔安','夏洛','AKI','程野','黎蓝'];
@@ -517,7 +524,10 @@ function rivalPilot(b,r){
 }
 const raceModes=['single','practice','cup','pass','endurance','drag'];
 const lengths=[402.336,804.672,1000],endurLaps=[3,5];
-const eventKey=(mode,id,variant)=>mode=='drag'?'strip-'+variant:mode=='endurance'?'end-'+id+'-'+variant:id;
+function eventKey(mode,id,variant){
+ const key=mapSpecs.get(id)?.key??id;
+ return mode=='drag'?'strip-'+variant:mode=='endurance'?'end-'+key+'-'+variant:key
+}
 let testingStrip;
 function eventRoad(id,mode,variant){
  const t=roads[id];
@@ -590,6 +600,7 @@ function raceCreate(c,id,mode,diff,mobile=false,aid=assists,run=0,flow=mode=='pa
  let road=eventRoad(id,mode,run),practice=hill||mode=='practice'||mode=='school',bots=practice?0:drag?1:mobile?4:5+floor(diff/2),start=drag?0:-6-floor(bots/2)*12;
  let me=driver(c,{...aid},practice?road.start:start,practice?0:drag?-3.55:bots%2||twoWay(road.id)?2.55:-2.55);
  if(hill||mode=='practice')me.x=me.prevX=resetLine(road,me);
+ me.a.steering=mode=='school'?0:aid.steering??opts.steering;
  me.kind='me';me.name='你';let field=[me],all=[me];
  const rating=bots?peak(me.q).kw*1000/me.q.mass:0;
  function spawn(kind,j,s,x,frame,eng,paint){
@@ -617,7 +628,7 @@ function raceCreate(c,id,mode,diff,mobile=false,aid=assists,run=0,flow=mode=='pa
  }
  let r={id,road,mode,variant:run,diff,practice,blocks,me,field,all,traffic,drivers:all.slice(),police,time:0,heat:0,busted:0,pass:0,countdown:mode=='school'?0:3.45,over:'',pos:field.length,delta:null,penalty:0};
  if(drag){r.drag={vmax:0};me.lane=-3.55}
- r.open=!!(id&&flow&&mode!='school');r.passes=0;
+ r.open=!!(openRoad(id)&&flow&&mode!='school');r.passes=0;
  if(r.open)fillTraffic(r,spawn);
  if(hill)startTrial(r);
  return r
@@ -644,7 +655,7 @@ function bot(b,r){
  }
  for(let i=0;i<7;i++){
   let ds=i*max(6,v*.48),p=road.sample(b.s+ds,b.branch),k=abs(p.k);
-  let fall=hillProfiles[road.id]?min(0,p.y-cur.y):0;
+  let fall=hillProfiles[road.id]||road.mod?min(0,p.y-cur.y):0;
   limit=min(limit,sqrt(road.mu*8.5*skill*roadSkin[p.skin][2]/max(k,.0001)+max(0,ds*9.2*road.mu+19.62*fall)))
  }
  if(r.open&&!b.branch){
@@ -709,7 +720,9 @@ function bump(a,b,ds,t=0){
   o.u+=impulse*(X*cos(o.h)-Z*sin(o.h));o.v+=impulse*(Z*cos(o.h)+X*sin(o.h));
   if(speed>max(1.3,previous)){
    let factor=.74*sat(2*abs(k),.72,1.28);
-   hit(o,speed*factor,abs(X)>.5,a.kind=='cop'||b.kind=='cop',previous*factor)
+   let lateral=-sign(k)*(X*cos(o.h)-Z*sin(o.h)),front=-sign(k)*(X*sin(o.h)+Z*cos(o.h));
+   let side=abs(lateral)>abs(front);
+   hit(o,speed*factor,side,a.kind=='cop'||b.kind=='cop',previous*factor,side?(lateral<0?2:3):(front>0?0:1))
   }
  }
  adjust(a,f-1);adjust(b,f);
