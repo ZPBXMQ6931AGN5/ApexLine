@@ -21,9 +21,9 @@ test('1.8.1 / bridge survey, tower seats, clear spans, tunnel headroom',()=>{
    for(let i of d.anchors){
     let p=r.pt(i),base=[],tips=[],boxes=[];
     let capture={box(...args){boxes.push(args)},quad(){},tube(v,w,radius){if(radius===.095){base.push(v);tips.push(w)}}};
-    cableTower(capture,f,p,d.crown,d.style==='suspension');
+    cableTower(capture,f,p,d.crown,d.style==='suspension'?d:null);
     for(let side of [-1,1]){
-     let [x,y,z]=deckPoint(p,side,1.34,-2.1);
+     let [x,y,z]=deckPoint(p,side,d.out??1.34,-2.1);
      assert(boxes.some(([a,b,c,w,h])=>a===x&&c===z&&abs(b+h/2-y)<.001&&b-h/2<f.ground(x,z)-2));
      if(d.style==='suspension')assert.equal(suspensionPoint(r,d,i,side)[1],d.crown)
     }
