@@ -18,8 +18,9 @@ uniform vec4 crush;
 out vec4 panelWear;
 out vec3 pos,N,C;
 out vec2 uv;
-flat out int M;
+flat out int M,divider;
 void main(){
+ divider=0;
  if(sky){
  vec2 corner=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
  pos=fwd+right*(corner.x-shift.x)/proj.x+up*(corner.y-shift.y)/proj.y;
@@ -48,7 +49,7 @@ void main(){
  }
  vec3 v=pos-eye;float d=dot(fwd,v);
  gl_Position=vec4(dot(right,v)*proj.x+shift.x*d,dot(up,v)*proj.y+shift.y*d,d*1.00013-.16001,d);
- C=col;N=obj*norm;M=int(mat+.01);uv=tex;
+ C=col;N=obj*norm;M=int(mat+.01);divider=M/64;M=M%64;uv=tex;
  if(instances){
   float a=inst.w*31.+inst.x*.69;
   N.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*N.xz;
@@ -60,7 +61,7 @@ void main(){
 }`;
 const fs=`#version 300 es
 precision highp float;
-in vec3 pos,N,C;in vec2 uv;in vec4 panelWear;flat in int M;
+in vec3 pos,N,C;in vec2 uv;in vec4 panelWear;flat in int M,divider;
 out vec4 outColor;
 uniform vec3 eye,fwd,tint,skycol,horizon,lightDir,suncol;
 uniform sampler2D labels,noiseMap,ridges,boards;
@@ -76,7 +77,17 @@ vec3 skyAt(vec3 v){
  if(v.y>.001){
  vec2 p=v.xz/(v.y+.033);
  float a=smoothstep(.53,.76,clouds(p*vec2(2.6,6.)+time*.009));
- c=mix(c,mix(vec3(1.),horizon,.25+.34*night),a*smoothstep(.02,.2,v.y)*.91);
+ vec3 vapour=mix(vec3(1.),horizon,.25+.34*night);
+ if(level>0.&&!studio){
+  float fringe=clouds(p*vec2(4.2,5.7)+time*.009+vec2(.012,.001));
+  vapour+=suncol*(.068*(fringe-.48)+.35*pow(d,5.)*(1.-a));
+  if(night>.54){
+   vec2 star=p*137.;
+   float pin=1.-smoothstep(.016,.143,length(fract(star)-.5));
+   c+=vec3(.55,.81,1.)*pin*step(.883,noise2(floor(star)*.317))*smoothstep(.17,.6,v.y)*night;
+  }
+ }
+ c=mix(c,vapour,a*smoothstep(.02,.2,v.y)*.91);
  }
  if(!studio&&v.y<.49){
   float a=atan(v.x,v.z)*.15915494+.5;
@@ -97,6 +108,17 @@ vec3 skyAt(vec3 v){
   c=mix(c,mix(horizon,base,.63),1.-smoothstep(h.z-.001,h.z+.001,v.y));
   c=mix(c,horizon,.49*(1.-smoothstep(-.05,.162,v.y)));
   if(biome==3.||biome==7.||biome==8.)c=mix(c,horizon,.17*(1.-smoothstep(.05,.33,v.y)));
+  if((biome==1.||biome==5.)&&level>0.&&v.y<.23){
+   float x=a*240.;
+   float block=noise2(vec2(floor(x)*.137,.61));
+   float roof=(.032+.19*block*block)*(biome==5.?.62:1.)-.012*step(.78,fract(x));
+   vec3 facade=mix(horizon,vec3(.105,.155,.217),.31+.24*block+.13*night);
+   vec2 w=vec2(x*4.,v.y*235.);
+   float glow=step(.63,noise2(floor(w)*.241))*step(.31,fract(w.y))*step(.49,fract(w.x));
+   facade+=vec3(.53,.35,.16)*glow*night;
+   c=mix(c,facade,(1.-smoothstep(roof-.001,roof+.001,v.y))*smoothstep(-.028,.04,v.y));
+   d*=smoothstep(roof-.032,roof+.017,v.y);
+  }
   d*=smoothstep(h.x-.04,h.x+.07,v.y);
  }
  return c+suncol*(.19*pow(d,9.)+.38*pow(d,96.)+1.65*smoothstep(.99925,.99973,d));
@@ -225,15 +247,19 @@ void main(){
  mark=max(mark,line(edge-.13,.094));
  c=mix(c,vec3(.946,.947,.902)+grain*.21,mark);
  if(yellow){
-  float paint=max(line(offset-.147,.071),line(offset+.147,.071));
-  c=mix(c,vec3(1.,.714,.105)+grain*.09,paint);
+  // Right of the divider is the direction of increasing chainage.
+  float dash=1.-smoothstep(.165-fade,.165+fade,abs(fract(s/9.)-.5));
+  float leftInk=line(offset+.143,.074)*(divider==3?dash:1.);
+  float rightInk=line(offset-.143,.074)*(divider==4?dash:1.);
+  float paint=divider==5?0.:divider==1?middle:divider==2?middle*dash:max(leftInk,rightInk);
+  c=mix(c,vec3(1.,.724,.115)+grain*.10,paint*(.97+.025*ag));
  }
  if(edge<-.33&&edge>-.7&&biome!=0.)c*=.73+.27*smoothstep(.07,.14,abs(fract(s*3.2)-.5));
  if(tunnel){
   float catEye=line(edge-.39,.055)*line(mod(s,10.)-5.,.12);
   c=mix(c,vec3(1.,.89,.52),catEye);
  }
- if(yellow&&biome!=4.){
+ if(yellow&&divider!=5&&divider!=2&&biome!=4.){
   float stud=line(offset,.05)*line(mod(s,7.5)-3.75,.11);
   c=mix(c,vec3(1.,.84,.39),stud);
  }
@@ -290,15 +316,31 @@ void main(){
  if(abs(n.y)<.7&&f.x>.075&&f.y>.22){
    vec3 glass=mix(vec3(.066,.13,.19),horizon,smoothstep(-.35,1.,r.y)*.55)+.04*a;
    float room=step(.53+.18*C.g,a)*night*(.55+.45*step(.055,abs(f.x-.53)));
+   if(level>0.){
+    glass+=.19*suncol*pow(spec,21.)+.045*sin(cell.y*.73+pos.x*.062);
+    float blind=step(.66,noise2(floor(cell)*.071))*step(.71,fract(f.y*5.));
+    room*=1.-.35*blind*(1.-smoothstep(35.,120.,dist));
+   }
    c=mix(glass,mix(vec3(.96,.78,.51),vec3(.66,.86,.97),step(.77,a)),room);
   }else c*=.8+step(.06,f.y)*.2;
  }else if(M==11){
  float wave=noise2(pos.xz*vec2(.03,.35)+time*.002);
  if(level>0.)wave=.6*wave+.4*noise2(pos.zx*vec2(.21,.011)-time*.004);
  c=mix(C,horizon,.53*fres)+wave*.08+suncol*pow(spec,15.)*wave*.64+suncol*.27*pow(spec,6.)*smoothstep(.53,.78,wave);
+ if(level>0.){
+  float chop=noise2(pos.xz*vec2(.094,.73)-time*vec2(.012,.019));
+  c=mix(c,c*vec3(.58,.83,.93),.51*(1.-fres));
+  c+=suncol*pow(spec,9.)*smoothstep(.58,.79,.52*wave+.48*chop)*.66;
+ }
  }else if(M==12){
  vec2 st=pos.xz+pos.y*.57;
   c*=.56+noise2(st*.0015)*.54+noise2(st*.014)*.32+noise2(st*.28)*.24;
+  if(level>1.&&dist<155.){
+   float tufts=noise2(st*.76)*.53+.47*noise2(st*vec2(.132,.72));
+   float mixNear=1.-smoothstep(62.,155.,dist);
+   if(biome==8.)c+=vec3(.78,.91,1.)*mixNear*(.12*tufts+.39*step(.81,tufts)*pow(spec,3.));
+   else c*=1.+mixNear*(tufts-.5)*.37;
+  }
   if(biome==4.&&n.y>.64){
    float wind=sin((st.x+.31*st.y)*4.81+3.*noise2(st*.004));
    c*=.984+.045*wind+.055*(noise2(st*.007)-.5);
@@ -341,6 +383,8 @@ void main(){
   c*=.87+.13*smoothstep(.03,.15,abs(fract(pos.y*.172+p.x*.34+varStone*.73)-.5));
   c=mix(c,c*vec3(.46,.69,.36),step(biome,3.1)*smoothstep(.39,.88,n.y+.41*varStone));
   c*=.82+.18*smoothstep(.02,.23,fract(pos.y*.46+noise2(p*.11)*.73));
+  if(biome==8.)c=mix(c,vec3(.85,.92,.96)*light,smoothstep(.37,.85,n.y+.35*(varStone-.5)));
+  if(biome==7.)c*=mix(vec3(1.),vec3(.58,.84,.49),smoothstep(.43,.83,n.y+varStone*.66));
  }
  else if(M==24){
    float ink=smoothstep(0.,.13,uv.x)*(1.-smoothstep(.87,1.,uv.x));

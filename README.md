@@ -1,10 +1,20 @@
 # 弧线竞速 · APEX LINE
 
-**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.8.0/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
+**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.8.1/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
 
 在跨海大桥上寻找超车机会，在山路连续发卡弯前降挡，或用同一辆车跑一场五圈耐力赛。游戏包含 16 条赛道和 30 条支路，支持中文和英文，可用键盘、触屏或手柄驾驶。
 
 A browser racing game with vehicle tuning, mountain time trials, endurance and drag racing. Choose **English** in the top bar. The online game and the standalone HTML use the same build. No installation or external assets are required to play.
+
+## v1.8.1 · 桥隧、标线与车载电台
+
+- 双向公路按弯道、坡顶和道路宽度选用单黄虚线、单黄实线、双黄实线或黄色虚实线。虚实线会随两侧视距改变虚线所在的一边。
+- 重新布置自带赛道的 50 段桥梁与高架、38 段隧道。索塔落到基础，斜拉索连接固定锚点，主跨下方不再重复排桥墩。山岭隧道补上岩体，城市与水下隧道增加下穿引道和覆盖层。
+- 试车场增设看台支撑和维修区细节。沿途可见城市楼群、玻璃反光、水面波光、路肩草丛和积雪岩壁。
+- 「设置 → 声音」可切换四首配乐。保留原曲，新增《跨海晨光》《隧道脉冲》《雪线之后》，支持单曲和顺序循环。单文件内置全部音色。
+- 在「设置 → 外部模组」打开包含 [Crossings.map](examples/Crossings.map) 的目录，勾选「山海通途」，在赛事页切换到对应页。四段可以单独选，也可以从本地编号 0 出发连续行驶 10.77 km。桥型、隧道和中心线的写法见[模组手册](MODDING.md)。
+
+Try the four linked stages in **Crossings.map** to see five bridge designs, three tunnel environments and both orientations of the passing line. Change tracks or loop one song under **Settings → Sound**.
 
 ## v1.8.0 · 触控、车辆与长路线
 
@@ -17,7 +27,7 @@ Push the left stick forward to accelerate or pull back to brake. Steer on either
 
 ## 安装模组
 
-[模组开发手册](MODDING.md)　·　[云上三线 SkyRoads.map](examples/SkyRoads.map)　·　[雪隼 Snowhawk.car](examples/Snowhawk.car)　·　[游戏及示例整包](https://zpbxmq6931agn5.github.io/ApexLine/ApexLine-v1.8.0.zip)
+[模组开发手册](MODDING.md)　·　[云上三线 SkyRoads.map](examples/SkyRoads.map)　·　[雪隼 Snowhawk.car](examples/Snowhawk.car)　·　[游戏及示例整包](https://zpbxmq6931agn5.github.io/ApexLine/ApexLine-v1.8.1.zip)
 
 解压整包，在「设置 → 外部模组 → 选择并打开模组目录」选择游戏目录或独立的模组文件夹，勾选顶层的 `.map`、`.gpx` 和 `.car`。在线版也能直接打开本地模组目录。网页只在本地处理文件。浏览器重开后需再选择目录，勾选状态会恢复。单文件可脱离模组直接玩。地图有 9 个挂载位，赛事页底部切换 0–9 页。车辆有 1 个挂载位，带 MOD 标记的项目位于商店各分类末尾。
 
@@ -94,10 +104,11 @@ npm run grid -- 2 8 12
 | `src/render.js`、`src/world.js`、`src/cars.js` | WebGL 2 着色器、场景和车辆建模 |
 | `src/ui.js`、`src/hud.js`、`src/input.js`、`src/controller.js` | 界面、仪表和输入 |
 | `src/mods.js`、`src/routes.js`、`examples/`、[开发手册](MODDING.md) | 模组校验、挂载、存档隔离与实例 |
-| `src/audio/loop.mp3` | 游戏配乐，由 Sound 生成 |
+| `src/engineering.js` | 标线规划、桥跨与索塔、隧道内外结构及引道 |
+| `src/audio/loop.mp3`、`src/radio.js`、`src/audio.js` | Sound 原曲、三首原创合成配乐和混音 |
 | `build.cjs`、`tests/` | 单文件打包和测试 |
 
-`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.8.0](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.8.0) 的 `game.html` 内容一致。
+`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.8.1](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.8.1) 的 `game.html` 内容一致。
 
 ## 使用许可
 

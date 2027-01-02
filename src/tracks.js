@@ -100,7 +100,7 @@ const unlockCost=id=>mapSpecs.get(id)?.price??([2400,3600,4800,6200,7600,9000][i
 const licensed=id=>id<16?!!roads[id]&&(id<10||save.unlocked.includes(id)):
  mapSpecs.has(id)&&(!unlockCost(id)||!!save.modLicenses?.[mapSpecs.get(id).key]);
 const terrainId=id=>mapSpecs.get(id)?.biome??([2,1,3,7,8,9][id-10]??id);
-const twoWay=id=>mapSpecs.has(id)?mapSpecs.get(id).traffic.direction=='both':![0,1,5].includes(terrainId(id));
+const twoWay=id=>mapSpecs.has(id)?mapSpecs.get(id).opposing:![0,1,5].includes(terrainId(id));
 const openRoad=id=>!!id&&mapSpecs.get(id)?.traffic.direction!='none';
 routes.push(
  ['白帆海峡','跨海环路','晴空','清晨',3,0,2,8,1,0,.02,
@@ -170,7 +170,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  for(let i=0;i<N;i++)get(i).k=ang(get(i+4).h-get(i-4).h)/(8*seg);
  // Pick quiet, nearly straight tangents for the interchanges. One bypass cuts
  // across a main-line bend, the other follows a longer outer arc.
- let forks=mod?copy(mod.forks):[],spans=mod?.spans||structures[id];
+ let forks=mod?copy(mod.forks):[],spans=spanDefaults(id,mod?.spans||structures[id],mod);
  if(id&&!mod){
   let early=[0,440,1150,405,580,860,340,1050,490,410,290,510,255,310,530,380][id];
   for(let n=0;n<2;n++){
@@ -193,7 +193,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  for(let i=0;i<N;i++){
   let p=get(i),s=i*seg,u=i/N*TAU,gate=ease((min(s,full-s)-(id?82:960))/242),phase=s*TAU/period;
   let y=amp*(.55*(1-cos(u*2))+.23*(1-cos(u*5))+.067*(1-cos(u*11)))+gate*(id==0?2:id==2?3:id==5?2.3:id==1?4:id==4?5:5.6)*sin(s/155);
-  if(mod)y=mod.heightAt(s);
+  if(mod)y=mod.heightAt(s);else y-=approachCut(spans,s);
   let offset=wave*gate*(sin(phase+.62*sin(phase*.32))*.77+.23*cos(phase*1.83))*(.73+.27*cos(u*8));
   if(id==3||id>=10){ 
    // Fade out oscillations before entering the tight radii.
@@ -318,6 +318,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   f.line.push(last.alt)
  }
  const features=roadFeatures(pts,pt,id,seg,goal);
+ stripeRoad(pts,pt,id,seg,mod);
  const len=full,lapLen=goal,finish=goal*laps,nCP=max(1,round(goal/960)),interval=goal/nCP;
  function sample(s,branch=0){
   if(point&&(s<0||s>len)){

@@ -226,6 +226,17 @@ function action(code){
   case 'modRefresh':return pickMods(true);
   case 'modToggle':return toggleMod(j);
   case 'modClear':return clearMods();
+  case 'radio':
+   if(Number.isInteger(j)&&j>=0&&j<=radioList.length){
+    opts.radio=j;radioPlay(j?j-1:radioRun?.index??0)
+   }
+   break;
+  case 'nextTrack':{
+   let n=((radioRun?.index??max(0,opts.radio-1))+1)%radioList.length;
+   if(!n&&radioUnavailable)n=1;
+   if(opts.radio)opts.radio=n+1;
+   radioPlay(n);break
+  }
   case 'steering':if([0,1,2].includes(j))opts.steering=j;break;
   case 'mapSetting':opts.map=j;break;
   case 'camera':opts.camera=j;break;

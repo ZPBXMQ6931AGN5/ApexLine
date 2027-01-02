@@ -1,0 +1,39 @@
+{
+  "format":"apex.map", "version":1, "id":"crossings", "revision":1, "name":"山海通途 · Crossings",
+  "tracks":[
+    {
+      "code":"0", "name":"溪谷公路 · Riverbend", "kind":"梁桥与拱桥", "description":"由虚转实，留意黄色分界线。越过两座桥，驶向海岸。",
+      "topology":"point", "next":"1", "length":2450, "biome":7, "altitude":48,
+      "points":[[0,0],[0,820],[115,1140],[115,1990],[0,2450]],
+      "height":[[0,0],[650,0],[1200,14],[1960,14],[2450,0]],
+      "lanes":[[0,2]], "opposing":true, "speed":80,
+      "centerLines":[[0,160,"dashed"],[160,300,"dashLeft"],[300,600,"double"],[600,760,"dashRight"],[760,940,"solid"],[940,1080,"none"]],
+      "structures":[["B",300,600,"青溪","Green Brook","girder"],["B",1320,1870,"虹湾","Rainbow Bay","arch"]]
+    },
+    {
+      "code":"1", "name":"风帆海峡 · Sail Strait", "kind":"斜拉与刚架", "description":"沿斜拉桥主跨穿过索塔，再从港区高架下桥。",
+      "topology":"point", "next":"2", "length":2620, "biome":2, "altitude":48,
+      "points":[[0,0],[0,1270],[150,1710],[150,2270],[300,2620]],
+      "height":[[0,0],[210,6],[1060,6],[1740,0],[2620,0]],
+      "lanes":[[0,4]], "traffic":{"direction":"both","speed":75,"spacing":560},
+      "structures":[["B",145,1150,"白帆","White Sail","stayed"],["V",1740,2200,"海堤","Seawall","frame"]]
+    },
+    {
+      "code":"2", "name":"山岬长桥 · Cape Crossing", "kind":"悬索与山岭", "description":"沿主缆方向越过峡谷，穿过岩壁下的山岭隧道。",
+      "topology":"point", "next":"3", "length":2700, "biome":3, "altitude":48,
+      "points":[[0,0],[0,1300],[-130,1670],[-170,2180],[-30,2700]],
+      "height":[[0,0],[1100,0],[1650,33],[2170,27],[2700,0]],
+      "lanes":[[0,2]], "opposing":true, "speed":70,
+      "structures":[["B",165,1180,"风谷","Wind Valley","suspension"],["T",1640,2230,"岬角","Headland","mountain"]]
+    },
+    {
+      "code":"3", "name":"港城下穿 · Harbour Dive", "kind":"城市与水下", "description":"从灯火下穿行，驶出城市隧道后下潜到海湾之下。",
+      "topology":"point", "length":3000, "biome":5, "altitude":48, "speed":80,
+      "points":[[0,0],[0,980],[90,1360],[90,2570],[0,3000]],
+      "height":[[0,0],[130,0],[375,-14],[820,-14],[1100,0],[1270,0],[1680,-25],[2350,-25],[2770,0],[3000,0]],
+      "lanes":[[0,4]], "traffic":{"direction":"same","speed":68,"spacing":660},
+      "sky":["#282b53","#eb815d","#ffe7bc",0.55],
+      "structures":[["T",340,850,"滨江","Riverside","urban"],["T",1590,2430,"深湾","Deep Bay","underwater"]]
+    }
+  ]
+}

@@ -204,7 +204,7 @@ function groundField(road){
   let X=floor(x/step),Z=floor(z/step),u=x/step-X,v=z/step-Z;
   return height(X,Z)*(1-max(u,v))+height(X+1,Z+1)*min(u,v)+(u>v?height(X+1,Z):height(X,Z+1))*abs(u-v)
  }
- return {tile,clear,ground,plan:wayPlan(road),...reserveSites(road.root||road,clear,ground)}
+ return {tile,clear,ground,civil:civilPlan(road),plan:wayPlan(road),...reserveSites(road.root||road,clear,ground)}
 }
 function sector(road,start,end,field){
  let env=road.mod?.environment,id=terrainId(road.id),g=new Geo(),ins=[],len=road.seg,city=id==1||id==5,arid=id==4||id==6||id==9;
@@ -232,7 +232,7 @@ function sector(road,start,end,field){
   for(let i of [0,1,2,0,2,3]){
    let a=i>1?q:p;
    let count=road.strip?2:alt?-a.lanes:a.lanes+(gore?8:0);
-   g.vert(vs[i],n,[a.w,count,tunnel?-40:i>1?aq:ap],p.skin?29+p.skin:5,[xx[i],alt?a.travel:s+(i>1?len:0)])
+   g.vert(vs[i],n,[a.w,count,tunnel?-40:i>1?aq:ap],(p.skin?29+p.skin:5)+(alt?0:64*(p.stripe||0)),[xx[i],alt?a.travel:s+(i>1?len:0)])
   }
   if(!alt&&road.mod?.buffer){
    for(let side of [-1,1]){
@@ -261,50 +261,14 @@ function sector(road,start,end,field){
   if(!alt&&field.lots.has(j))for(let site of field.lots.get(j))buildSite(g,site);
   const kind=districtAt(road.id,p.s)[3];
   if(tunnel){
-   // Vault, cable ducts and continuous wall tiles. The opening follows the
-   // actual width and grade so the roof remains clear on steep descents.
-   let mouth=road.pt(j-1).zone!='T'||road.pt(j+1).zone!='T',rib=mouth||j%9==0;
-   for(let side of [-1,1]){
-    let x=edge(p,side),u=edge(q,side);
-    for(let [a,b,c,d,col] of [[0,0,0,1.1,0x60656c],[0,1.1,0,1.32,0xe3a842],[0,1.32,0,4.29,0xb7c2c0],[0,4.29,.9,5.88,0x65707c],[.9,5.88,2.6,6.84,0x414858]]){
-     belt(x-a*side,b,x-c*side,d,rib&&b>1.32?0x334257:col,20,u-a*side,u-c*side)
-    }
-    belt(x-1.68*side,6.23,x-1.92*side,6.36,j%3?0xfff3cd:0x1d2a33,j%3?4:0,u-1.68*side,u-1.92*side);
-    if(mouth){
-     B(x+side*1.4,3.9,0,2.73,8.1,3.7,0x909699,19);
-     B(x+side*.29,2.17,-1.94,.42,4.4,.24,0xffbd42);
-     for(let k=0;k<6;k++)B(x+side*.29,.54+k*.68,-2.08,.42,.34,.09,0x1a2530)
-    }
-   }
-   belt(A+2.6,6.84,D-2.6,6.84,rib?0x1b2632:0x343d48,20,A2+2.6,D2-2.6);
-   if(!city){
-    // Enclose the shell inside a separate, graded rock cut. The inner roof is
-    // always below this cap, which stops at vertical retaining walls outside the lanes.
-    let crown=a=>11.4+ease(min(abs(a.s-p.span[1]),abs(a.s-p.span[2]))/64)*(11+5*cos(a.s/32)+1.5*sin(a.s*.29));
-    let y=crown(p),z=crown(q);
-    let C=skies[id][4],a=w+4.18,b=q.w+4.18;
-    g.quad(P(-a,y),P(a,y+.41),P(b,z+.41,q),P(-b,z,q),C,12);
-    for(let side of [-1,1]){
-     let u=side*a,v=side*b;
-     let top=side>0?.41:0;
-     g.quad(P(u,y+top),P(u+side*13,4.12),P(v+side*13,4.12,q),P(v,z+top,q),rock,23);
-     g.quad(P(u+side*13,4.12),P(u+side*24,-7.1),P(v+side*24,-7.1,q),P(v+side*13,4.12,q),C,12);
-     if(mouth){
-      let Q=road.pt(j-1).zone=='T'?q:p,X=Q==p?u:v,Y=Q==p?y:z;
-      g.quad(P(X,-5,Q),P(X,Y+top,Q),P(X+side*13,4.12,Q),P(X+side*13,-5,Q),rock,23);
-      g.tri(P(X+side*13,4.12,Q),P(X+side*24,-7.1,Q),P(X+side*13,-7.1,Q),C,12);
-      if(side>0)g.quad(P(-X,9.3,Q),P(X,9.3,Q),P(X,Y+.41,Q),P(-X,Y,Q),rock,23)
-     }
-    }
-   }
-   if(mouth){
-    B(0,8.28,0,2*w+9.4,2.61,3.91,0x899396,19);
-    B(0,9.7,0,2*w+10,.33,4.5,0xb7baba);
-    for(let k of [-1,1])B(k*w*.51,5.92,.05,1.25,.133,.23,0x64ffe7,4)
-   }
-   return
+   tunnelLining(g,road,field,field.civil.stations[j],j,p,q);return
   }
+  if(!alt)tunnelApproach(g,road,field,j,p,q);
   for(let side of [-1,1]){
+   if(side===-1&&bridge){
+    if(!alt)bridgeSpan(g,road,field,j,p,q,A,D,A2,D2);
+    else if(j%11===0)bridgeBearing(g,field.ground,p,false)
+   }
    let x=side<0?A:D,x2=side<0?A2:D2,median=f&&(alt?-f.side:f.side)==side;
    let tight=median&&(j-f.i<35||f.j-j<35);
    let col=id==0?(j%8<4?0xd94926:0xe8e5dc):bridge?0x9cabad:0x87949a;
@@ -314,25 +278,12 @@ function sector(road,start,end,field){
     belt(x,.59,x+side*.19,.59,0xbcc3c5,0,x2,x2+side*.19);
     for(let y of [.79,1.13])belt(x,y,x,y+.091,0x5b737f,3,x2,x2);
     if(!tight)B(x+side*.105,.87,0,.098,.64,.11,0x7d8a91);
-    if(j%10==0&&!tight){
-     B(x-side*1.5,-17,0,1.55,32.7,2.15,0x83878b,19);
-     B(x-side*1.91,-1.09,0,3.81,.8,2.75,0x687580,19)
-    }
-    if(zone=='B'&&[1,2,5,7,8].includes(id)&&p.span){
-     let center=round((p.span[1]+124)/len),delta=wrap(j-center+39,78)-39;
-     if(delta==0){
-      B(x+side*.79,12,0,1.44,31,2.1,0xdadad3,19);
-      B(x+side*.79,27.54,0,1.51,.29,2.23,0xff662e,4);
-      if(side>0)B(0,23.51,0,w*2+5.23,1.23,1.87,0xccd4db,19)
-     }
-     for(let k of [5,10,15,20,25,30]){
-      let tower=(j-delta)*len;
-      if(tower-k*len>p.span[1]&&tower+k*len<p.span[2]&&delta>=-k&&delta<k){
-       let y=.69+(1-abs(delta)/k)*(16+k*.28),Y=.69+(1-abs(delta+1)/k)*(16+k*.28);
-       if(delta==-k)B(x+side*.58,.28,0,1.24,1.1,.72,0xc6c7bc,19);
-       if(delta==k-1)g.box(...P(x2+side*.58,.28,q),1.24,1.1,.72,0xc6c7bc,19,q.h);
-       g.tube(P(x+side*.81,y),P(x2+side*.81,Y,q),.084,0xe7e7d9,0,4)
-      }
+    if(!alt){
+     let c=field.civil.stations[j];
+     if(c&&c.a!=null&&j>=c.a&&j<=c.b){
+      belt(x+side*.018,-.77,x+side*1.45,-.15,0x4e6272,19,x2+side*.018,x2+side*1.45);
+      belt(x+side*1.45,-.15,x+side*1.45,.06,0x778790,3,x2+side*1.45,x2+side*1.45);
+      belt(x+side*1.45,.06,x,.06,0x718088,19,x2+side*1.45,x2)
      }
     }
    }else{
@@ -363,27 +314,27 @@ function sector(road,start,end,field){
     B(x+side*.28,4.99,0,.56,.21,.52,0xc4fff4,4)
    }
    chevron(road,field.plan,p,j,side,x,g,P);
-   if(j%11==0&&(city||bridge||id==0||id==9||id==2)&&j>0&&!median&&!field.plan.at.has(j)&&!field.plan.at.has(j+1)&&!field.plan.at.has(j-1)){
+   if(!field.civil.stations[j]?.anchors.some(a=>abs(j-a)<3)&&j%11==0&&(city||bridge||id==0||id==9||id==2)&&j>0&&!median&&!field.plan.at.has(j)&&!field.plan.at.has(j+1)&&!field.plan.at.has(j-1)){
     B(x+side*.38,3.56,0,.137,7.26,.137,0x515c65,3);
     g.tube(P(x+side*.38,6.85),P(x-side*.88,7.8),.074,0x647680,3,5);
     B(x-side*1.62,7.82,0,1.64,.144,.32,0x4a545d);
     B(x-side*1.62,7.73,0,1.46,.061,.28,0xffefc6,4)
    }
-   if(alt||median)continue;
+   if(alt||median||field.civil.portals.has(j))continue;
    const safe=(x,r)=>{let a=P(x);return field.clear(a[0],a[2],r)&&field.free(a[0],a[2],r)};
    let baseY=x=>{let a=P(x);return field.ground(a[0],a[2])-a[1]};
    let scenery={road,p,q,j,id,h,g,P,B,x,x2,field,side,rock,gt,city,arid,bridge,belt,safe,baseY,kind};
-   let cliff=slopeDetails(scenery);landmark(scenery);
+   let cliff=slopeDetails(scenery);if(!cliff)vergeDetail(scenery);landmark(scenery);
    if(zone=='B'&&id!=1&&id!=5)continue;
    let town=townKinds.has(kind)&&abs(p.k)<.0072&&sin(s*.019+id*.75+side*.89)>-.35;
    if(id==0&&(s<207||s>road.len-132)){
     if(j%4==0&&side==1){
-     B(23,1,0,14,8.1,13.62,0xb8c6cb,19);B(15.89,2.1,0,.34,2.9,12.1,0x1c2733,22);
+     paddockTrim(scenery);B(23,1,0,14,8.1,13.62,0xb8c6cb,19);B(15.89,2.1,0,.34,2.9,12.1,0x1c2733,22);
      B(23,6,0,16,2.61,13.71,0x32516a,2);B(15.06,5.5,0,.21,3.9,.37,0x182028);B(22,7.52,0,17,.49,13.78,0xe1e4e9);
      B(15.19,4.29,0,2,.43,13.71,0xf04a1a);
      g.label(road.pos(s-3,15.67,3.16),road.pos(s+3,15.67,3.16),road.pos(s+3,15.67,1.55),road.pos(s-3,15.67,1.55),0,0xffffff,true)
     }else if(j%5==0&&side==-1){
-     B(-17,-.93,0,9.2,4.22,17.22,0x86929a,19);
+     paddockTrim(scenery);B(-17,-.93,0,9.2,4.22,17.22,0x86929a,19);
      for(let k=0;k<7;k++)B(-14.4-k,.62+k*.61,0,1.25,1.62+k*.34,17.18,k%3?0x455976:0xf1471c);
      B(-18,7,0,13,.32,17.22,0xc4ced8);B(-22.7,3.4,0,.216,7.2,.25,0x374659);
      for(let k=0;k<34;k++){let m=k%7;B(-14.18-m,1.48+m*.76,rng()*16-8,.4,.6,.36,paints[k%8])}
@@ -452,7 +403,7 @@ function buildWorld(road){
   for(let j=i;j<end;j++){
    let p=road.pt(j);if(p.alt)r=max(r,hypot(p.alt.x-p.x,p.alt.z-p.z))
   }
-  chunks.push({i,end,mid,r})
+  chunks.push({i,end,mid,r:max(r,road.pts.slice(i,end).some(p=>p.zone==='T')?54:0,field.civil.reach.get(i)||0)})
  }
  world={road,chunks,field,cache:new Map,tiles:new Map}
 }

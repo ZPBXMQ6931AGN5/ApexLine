@@ -116,7 +116,7 @@ const damageKeys=q=>['body','cool','eng','box','sus','brk','tyre',...(q.ev?['bat
 const assists={autoClutch:true,autoShift:true,abs:true,tcs:true,esc:true,steer:true,brake:false,launch:true};
 const defaultKeys={gas:'KeyW ArrowUp',brake:'KeyS ArrowDown',left:'KeyA ArrowLeft',right:'KeyD ArrowRight',deep:'Space',hand:'KeyH',nos:'KeyN',pit:'KeyI',clutch:'ShiftLeft',up:'NumpadAdd Equal KeyE',down:'NumpadSubtract Minus KeyQ',N:'Numpad0 Digit0',R:'NumpadDecimal KeyB',P:'Numpad9 KeyP',D:'NumpadEnter KeyF',S:'NumpadDivide KeyT',M:'NumpadMultiply KeyM',cam:'KeyC',reset:'KeyR',pause:'Escape',tel:'KeyV',map:'KeyZ'};
 for(let n=1;n<=8;n++)defaultKeys[n]='Numpad'+n+' Digit'+n;
-const options=()=>({a:{...assists},keys:{...defaultKeys},steering:2,buttons:false,difficulty:1,hillTraffic:1,practiceTraffic:1,ghost:true,quality:0,scale:100,distance:430,base:.5,sens:1,camera:0,map:0,zoom:1,tel:false,unit:0,ui:1,sub:true,color:false,touch:false,hideTouch:false,padDead:12,padLayout:0,padLinks:[],buzz:true,lang:0,vol:{master:72,engine:73,road:55,gear:60,siren:50,music:35}});
+const options=()=>({a:{...assists},keys:{...defaultKeys},steering:2,radio:0,buttons:false,difficulty:1,hillTraffic:1,practiceTraffic:1,ghost:true,quality:0,scale:100,distance:430,base:.5,sens:1,camera:0,map:0,zoom:1,tel:false,unit:0,ui:1,sub:true,color:false,touch:false,hideTouch:false,padDead:12,padLayout:0,padLinks:[],buzz:true,lang:0,vol:{master:72,engine:73,road:55,gear:60,siren:50,music:35}});
 function fresh(){
  let c=makeCar(),items={},id=0;for(let part of ['e0','e1','g0','g1','sus0','brk0','tyre0'])items[++id]={part,wear:{}};
  c.refs={eng:1,box:3,sus:5,brk:6,tyre:7};
@@ -168,6 +168,7 @@ function migrate(input){
  if(input.version<7&&Object.entries(input.settings?.keys||{}).some(([k,v])=>k!='nos'&&String(v).split(' ').includes('KeyN')))s.settings.keys.nos='';
  for(let k of ['modGarage','modLicenses'])if(s[k]!=null&&(typeof s[k]!='object'||Array.isArray(s[k])))throw Error('mod save');
  if(![0,1,2].includes(s.settings.steering))s.settings.steering=2;
+ if(![0,1,2,3,4].includes(s.settings.radio))s.settings.radio=0;
  if(![0,1,2].includes(s.settings.camera))s.settings.camera=0;
  if(![0,1].includes(s.settings.lang))s.settings.lang=0;
  if(![3,6,7,9].includes(s.hill)||![0,1,2].includes(s.stage))throw Error('设置错误');

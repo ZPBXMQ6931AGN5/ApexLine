@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 let lang=0,words=[],english=()=>lang===1,Path2D=class{};
 const ctxProxy=new Proxy({fillText(s){words.push(s)}},{get:(obj,k)=>obj[k]||(()=>{})});
 const document={createElement:()=>({getContext:()=>ctxProxy}),getElementById:()=>({getContext:()=>ctxProxy})};
-eval(['core','handling','dynamics','physics','pass','tracks','render','cars','districts','signs','landscape','scenery','world'].map(k=>fs.readFileSync(k+'.js','utf8')).join('\n')+`
+eval(['core','handling','dynamics','physics','pass','engineering','tracks','render','cars','districts','signs','landscape','scenery','world'].map(k=>fs.readFileSync(k+'.js','utf8')).join('\n')+`
 let meshesChecked=0;
 Geo.prototype.upload=function(ins){
  assert(this.arr.every(Number.isFinite)&&(!ins||ins.every(Number.isFinite)),'non-finite mesh');

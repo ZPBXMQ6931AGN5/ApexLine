@@ -403,3 +403,11 @@ dialog.padEditor{width:min(668px,94vw);max-height:94dvh;padding:1.4rem 1.6rem}
 
 .stageTimes{max-height:26vh;overflow:auto;color:#c1cede;font-variant-numeric:tabular-nums}
 .stageTimes summary{cursor:pointer;color:#52dfc9;font-weight:800;letter-spacing:.08em;padding:.48rem 0}
+
+.radioInfo{border-left:3px solid #55e3ca;padding:.65em 1em;background:linear-gradient(110deg,#22686466,#1a354455);margin:.55em 0 .8em}
+.radioInfo strong{display:block;color:#8ff8e6;font-size:1.45em;letter-spacing:.03em}
+.radioList{display:grid;gap:.4em;margin:0 0 .8em}
+.radioList button{display:grid;grid-template-columns:auto 1fr auto;text-align:left;align-items:center;gap:.73em;padding:.65em .9em}
+.radioList i{color:#f79b63;font-weight:900}
+.radioList small{font-size:.74em;letter-spacing:0;text-align:right}
+.radioList button.active i,.radioList button.active small{color:inherit}

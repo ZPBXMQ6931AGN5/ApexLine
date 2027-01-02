@@ -1,5 +1,5 @@
 // AVA-03. Generate seamless single-engine cycles at 1800 rpm, mix two loads.
-let audioCtx,bus={},sources={},song,prevGear='',prevImpact=0,prevCount=0,audioProblem=false;
+let audioCtx,bus={},sources={},prevGear='',prevImpact=0,prevCount=0,audioProblem=false;
 function startAudio(){
  if(audioCtx){if(audioCtx.state=='suspended')audioCtx.resume().catch(()=>{});return}
  try{
@@ -23,7 +23,14 @@ function startAudio(){
   layer('road','road',t=>rand()*2-1,640);layer('screech','road',t=>.51*sin(834*t+2*sin(t*22))+.29*sin(924*t)+.31*(rand()-.5),1930);
   layer('siren','siren',t=>sin(t*747+136*cos(t*2))*.71+.21*sin(1494*t+272*cos(2*t)));
   let elem=$('sound'),raw=atob(elem.textContent.trim()),buf=new Uint8Array(raw.length);for(let j=0;j<raw.length;j++)buf[j]=raw.charCodeAt(j);
-  elem.remove();a.decodeAudioData(buf.buffer).then(buffer=>{song=a.createBufferSource();song.buffer=buffer;song.loop=true;song.connect(bus.music);song.start()}).catch(()=>toast('音乐解码失败，车辆音效仍可用'));
+  if(opts.radio>1)radioPlay(opts.radio-1);
+  elem.remove();a.decodeAudioData(buf.buffer).then(buffer=>{
+   radioOriginal=buffer;
+   if(!radioRun)radioPlay(max(0,opts.radio-1))
+  }).catch(()=>{
+   radioUnavailable=true;if(!radioRun)radioPlay(1);
+   toast(L('原声解码失败，已启用合成曲目','Original track unavailable. Playing synthesized music.'))
+  });
   a.resume().catch(()=>toast('请再点击画面启用声音'))
  }catch{audioProblem=true;toast('无法启用音频，请检查浏览器声音权限')}
 }
@@ -35,6 +42,7 @@ function cue(f,d,level,noise=false){
 }
 function soundFrame(){
  let a=audioCtx;if(!a||audioProblem)return;
+ radioStep();
  let active=page=='drive'&&race,b=active?race.me:null;
  let level=(k,r,v)=>{let s=sources[k];s.node.playbackRate.setTargetAtTime(sat(r,.06,6),a.currentTime,.045);s.g.gain.setTargetAtTime(v,a.currentTime,.042)};
  for(let k of Object.keys(bus))bus[k].gain.setTargetAtTime(opts.vol[k]*.01*(k=='music'?(active?.35:.82):1),a.currentTime,.073);

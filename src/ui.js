@@ -60,7 +60,7 @@ function screen(h,sub,body,right='',extra=''){
 }
 function home(){
  let c=car(),s=estimate(c);
- return `<div class="cover"></div><div class="hero"><div class="eyebrow">${L('APEX &nbsp; LINE &nbsp; / &nbsp; 1.8.0','ROAD SERIES &nbsp; / &nbsp; 1.8.0')}</div><h1>${L('弧线<em>竞速</em>','APEX <em>LINE</em>')}</h1><div class="subtitle">改装 · 竞速 · 突围</div>
+ return `<div class="cover"></div><div class="hero"><div class="eyebrow">${L('APEX &nbsp; LINE &nbsp; / &nbsp; 1.8.1','ROAD SERIES &nbsp; / &nbsp; 1.8.1')}</div><h1>${L('弧线<em>竞速</em>','APEX <em>LINE</em>')}</h1><div class="subtitle">改装 · 竞速 · 突围</div>
  ${btn(icon('flag')+'开始比赛'+icon('arrow'),'track','big primary')}
  ${btn(icon('school')+'驾驶学校'+tag(save.school==127?'已结业':!save.seen?'新手推荐':'训练课程'),'school','school')}
  ${btn('<svg viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 20 11 4l5 9 5-6 8 13zM11 20l5-4-5-5"/></svg>'+L('跑山计时','Mountain run')+tag('12 '+L('赛段','STAGES')),'openPass','school hillLink')}</div>

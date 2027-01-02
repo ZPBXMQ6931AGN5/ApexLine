@@ -125,6 +125,7 @@ function expandRoutes(rows){
    if(t.splits)stage.splits=t.splits.filter(s=>s>a&&s<b).map(s=>s-a);
    if(t.landmarks)stage.landmarks=t.landmarks.filter(p=>p.at>=a&&p.at<b).map(p=>({...p,at:p.at-a}));
    if(t.markings)stage.markings=t.markings.filter(p=>p[0]>=a&&p[0]<b).map(([s,...v])=>[s-a,...v]);
+   if(t.centerLines)stage.centerLines=t.centerLines.filter(([u,v])=>v>a&&u<b).map(([u,v,k])=>[max(0,u-a),min(v,b)-a,k]);
    if(t.surfaces)stage.surfaces=t.surfaces.filter(([u,v])=>v>a&&u<b).map(([u,v,k])=>[max(0,u-a),min(v,b)-a,k]);
    if(t.structures)stage.structures=t.structures.filter(([,u,v])=>v>a&&u<b).map(([k,u,v,...titles])=>[k,u-a,v-a,...titles]);
    result.push(stage)

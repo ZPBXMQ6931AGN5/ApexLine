@@ -10,7 +10,7 @@ function slopeDetails(o){
   }return
  }
  if(p.f||p.apron||q.f||q.apron||q.zone||id==0)return;
- if(p.bars){
+ if(p.bars&&road.mod?.lines!==false){
   // Paired narrowing distance bars lead the eye toward the apex.
   let v=p.w-.35-mix(1.18,.36,ease((p.bars.start-s)/100));
   for(let a of [.1,.67])g.quad(P(side*v,.018,p,a),P(side*(p.w-.35),.018,p,a),P(side*(p.w-.35),.018,p,a+.21),P(side*v,.018,p,a+.21),0xe4dfc7)
@@ -228,4 +228,62 @@ function villageHome(o,rng){
   }
  }
  if(rng()>.37||id==8)box(2.41,H+1.35,-3,.76,rise+2.7,1.06,0x81574d,19)
+}
+
+// Fill the sliver between the safety barrier and the coarser terrain.
+// Anchoring to both road rings keeps tufts and snowbanks on the embankment.
+function vergeDetail(o){
+ const {g,id,p,q,x,x2,side,field,j,P,road,kind}=o;
+ if(p.f||p.apron||q.f||q.apron||q.zone||o.bridge||p.zone||field.civil.portals.has(j+1))return;
+ let town=id===1||id===5||townKinds.has(kind),snow=id===8,desert=id===4,stone=id===6||id===9;
+ let rng=randGen(j*71437+id*482+side*533+1376),height=snow?.25:town?.04:-.09;
+ let edge=(a,X,d,y)=>P(X+side*d,y,a),m=town?2.55:1.97;
+ let A=P(x,-.042),B=P(x2,-.042,q),U=edge(p,x,m,height),V=edge(q,x2,m,height);
+ let foot=(a,X)=>{
+  let v=edge(a,X,6.9,0);return raised(v,min(v[1]-.6,field.ground(v[0],v[2])-.56))
+ };
+ let tint=road.mod?.ground??(town?0x81888a:snow?0xcbd9e6:desert?0xc89655:stone?0x73625a:id===7?0x406436:id===0?0x658445:0x748141);
+ g.quad(A,B,V,U,tint,town?19:12);
+ g.quad(U,V,foot(q,x2),foot(p,x),tint,12);
+ if(town||!id||quality<1||road.mod?.environment?.trees==='none')return;
+ if(rng()>.74*(road.mod?.environment?.density??1))return;
+ let patch=sin(p.s*.087+side)+.54*cos(p.s*.203),base=blend(blend(A,B,rng()),blend(U,V,rng()),.48+.43*rng());
+ if(stone||snow||desert&&rng()>.62){
+  if(patch<-.46)return;
+  let count=2+floor(rng()*4);
+  for(let i=0;i<count;i++){
+   let w=.17+rng()*(snow?.74:.52),a=add(base,[rng()-.5,-.25*w,rng()-.5]),b=add(a,[w*.28,w*(.46+rng()),w*.18]);
+   let color=snow?0xdde7e8:desert?0xb57f4d:id===9?0x524849:0x746960;
+   g.tube(a,b,w,color,snow?12:23,5,.009)
+  }
+  return
+ }
+ if(patch<-.59)return;
+ let colors=desert?[0xb9a159,0xe0b877,0x99803f]:id===7?[0x438151,0x1d593d,0x649542]:[0x859853,0x68843c,0x486437,0xa6a05c];
+ for(let i=0;i<(quality>1?17:8);i++){
+  let a=i*2.41,c=cos(a),s=sin(a),r=rng()*.74,w=.038+rng()*.079,h=(id===7?.54:.26)+rng()*.48;
+  let xx=base[0]+c*r,zz=base[2]+s*r,y=base[1]-.059,tip=[xx+c*h*.46,y+h,zz+s*h*.46];
+  g.tri([xx-w*s,y,zz+w*c],[xx+w*s,y,zz-w*c],tip,colors[i%colors.length],21);
+  if(i%4===2&&patch>.8)g.tri(offsetY(tip,-.055),add(tip,[.07,.04,.02]),add(tip,[-.035,.06,.051]),id===7?0xfb9461:0xf6de9b,0)
+ }
+}
+function paddockTrim(o){
+ let {j,g,B,P,side,p}=o;
+ if(side>0){
+  // Observation gallery, mullions and pit markers.
+  for(let z of [-5.7,-2.86,0,2.86,5.7])B(14.93,5.8,z,.18,2.39,.12,0x303b46,3);
+  B(14.6,4.64,0,1.47,.11,13.74,0xf2e7d4,4);
+  B(15,7.89,0,.095,.34,13.7,0x274255,3);
+  for(let z of [-5.2,5.2]){
+   B(15.73,1.72,z,.31,3.42,.44,0x47515b,19);
+   for(let y of [.3,.87,1.44])B(15.53,y,z,.16,.25,.46,0xfda22e)
+  }
+ }else{
+  B(-12.46,2.32,0,.16,.11,17.34,0x657989,3);
+  for(let z of [-6,-2,2,6]){
+   B(-12.46,1.85,z,.065,1.09,.065,0xc9d3df,3);
+   g.tube(P(-22.7,5.5,p,z),P(-13,6.85,p,z),.093,0x7c8c99,3,4);
+   g.tube(P(-22.7,6.9,p,z),P(-22.7,-2,p,z),.126,0x556478,3,5)
+  }
+ }
 }

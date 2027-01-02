@@ -54,7 +54,7 @@ function readPackage(name,raw){
 }
 function readTrack(t,pack){
  modObject(t,'track');
- modKeys(t,'code name kind description length laps points radius lanes laneWidth altitude height biome road speed districts structures forks surfaces traffic police wet rough grip sky ground rock weather time unlock markings landmarks topology next widths bank shoulder buffer lines environment timing splits');
+ modKeys(t,'code name kind description length laps points radius lanes laneWidth altitude height biome road speed districts structures forks surfaces traffic police wet rough grip sky ground rock weather time unlock markings landmarks topology next widths bank shoulder buffer lines environment timing splits centerLines opposing');
  const point=modEnum(t.topology??'loop','topology',['point','loop'])==='point';
  if(typeof t.code!='string'||!/^[0-9A-F]$/i.test(t.code))modIssue('code');
  const num=parseInt(t.code,16),key=pack.key+'-'+num,len=modNum(t.length,'length',point?200:1200,60000,true);
@@ -109,9 +109,9 @@ function readTrack(t,pack){
  if(places[0][0])modIssue('districts[0]');
  let titles=[],spans=[],branches=[],forks=[],surfaces=[];
  for(let a of modArray(t.structures??[],'structures',0,32)){
-  let [tag,start,end,cn,en]=modArray(a,'structure',5,5);
+  let [tag,start,end,cn,en,style]=modArray(a,'structure',5,6);
   modNum(start,'structure s',(spans.at(-1)?.[2]??0)+12,len-100);modNum(end,'structure end',start+80,len-10);
-  spans.push([modEnum(tag,'structure type',['T','B','V']),start,end]);
+  spans.push([modEnum(tag,'structure type',['T','B','V']),start,end,style===undefined?null:modEnum(style,'structure style',tag==='T'?tunnelKinds:bridgeKinds)]);
   titles.push(modText(cn,'structure',24)+' '+modText(en,'structure'))
  }
  for(let a of modArray(t.surfaces??[],'surfaces')){
@@ -156,10 +156,19 @@ function readTrack(t,pack){
  let traffic={direction:modEnum(flow.direction??'none','direction',['none','same','both']),
   spacing:modNum(flow.spacing??600,'spacing',250,4000),speed:modNum(flow.speed??65,'traffic speed',15,160),
   fleet:modArray(flow.fleet??[0,1,2,3],'fleet',1).map(n=>modNum(n,'vehicle',0,4,true))};
+ let opposing=modEnum(t.opposing??(traffic.direction==='both'),'opposing',[false,true]);
+ if(traffic.direction!=='none'&&opposing!==(traffic.direction==='both'))modIssue('opposing / traffic');
+ let centerLines=[],prior=0;
+ for(let row of modArray(t.centerLines??[],'centerLines',0,2048)){
+  let [a,b,k]=modArray(row,'centerLines row',3,3);
+  modNum(a,'centerLines start',prior,len);modNum(b,'centerLines end',a+.001,len);
+  centerLines.push([a,b,modEnum(k,'centerLines type',centrePaint)]);prior=b
+ }
+ if(centerLines.length&&(!opposing||t.lines===false))modIssue('centerLines · enable opposing and lines');
  let wet=modNum(t.wet??0,'wet',0,1),mu=modNum(t.grip??1,'grip',.45,1.5),rough=modNum(t.rough??0,'rough',0,.85);
  let route=[name,kind,modText(t.weather??(wet?'Rain':'Clear'),'weather'),modText(t.time??'Day','time'),0,modNum(t.police??0,'police',0,5,true),laps,8,mu,wet,rough,raw.map(a=>a.map(v=>v/10))];
  let spec=[len,lanes,0,modNum(t.radius??110,'radius',18,1200),0,800,modText(t.description??kind,'description',160)];
- return {...stageOptions(t,len,point),num,key,route,spec,biome,sky,ground,rock,altitude,heightAt,tapers,spans,forks,surfaces,landmarks,markings,price,traffic,
+ return {...stageOptions(t,len,point),opposing,centerLines,num,key,route,spec,biome,sky,ground,rock,altitude,heightAt,tapers,spans,forks,surfaces,landmarks,markings,price,traffic,
   laneWidth:modNum(t.laneWidth??3.75,'laneWidth',3.25,4.5),gazette:[road,speed,branches,titles,places]}
 }
 
