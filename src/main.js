@@ -71,7 +71,7 @@ function frameLoop(now){
 }
 function init(){
  try{
-  restore();syncLanguage();startGL();resize();renderUI();displayCar(car());loadbox.style.display='none';
+  restore();syncLanguage();restoreOfficial();startGL();resize();renderUI();displayCar(car());loadbox.style.display='none';
   last=mark=performance.now();requestAnimationFrame(frameLoop)
  }catch(e){reportError(e.message)}
 }

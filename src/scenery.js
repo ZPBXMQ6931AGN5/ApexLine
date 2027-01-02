@@ -245,7 +245,7 @@ function vergeDetail(o){
  let tint=road.mod?.ground??(town?0x81888a:snow?0xcbd9e6:desert?0xc89655:stone?0x73625a:id===7?0x406436:id===0?0x658445:0x748141);
  g.quad(A,B,V,U,tint,town?19:12);
  g.quad(U,V,foot(q,x2),foot(p,x),tint,12);
- if(town||!id||quality<1||road.mod?.environment?.trees==='none')return;
+ if(town||!id&&!road.mod?.venue||quality<1||road.mod?.environment?.trees==='none')return;
  if(rng()>.74*(road.mod?.environment?.density??1))return;
  let patch=sin(p.s*.087+side)+.54*cos(p.s*.203),base=blend(blend(A,B,rng()),blend(U,V,rng()),.48+.43*rng());
  if(stone||snow||desert&&rng()>.62){
@@ -285,5 +285,100 @@ function paddockTrim(o){
    g.tube(P(-22.7,5.5,p,z),P(-13,6.85,p,z),.093,0x7c8c99,3,4);
    g.tube(P(-22.7,6.9,p,z),P(-22.7,-2,p,z),.126,0x556478,3,5)
   }
+ }
+}
+
+// Optional race venues use the same sampled edge and crossfall as the
+// drivable surface. The apron, paint and rumble strips follow every seam.
+function competitionSurface(g,road,p,q,j,v,P,B,belt){
+ const closed=!road.point,spacing=road.seg;
+ for(let d of [-1,1]){
+  const a=d*p.w,b=d*q.w;
+  belt(a-d*.17,.022,a-d*.035,.022,0xf4f2df,0,b-d*.17,b-d*.035);
+  let inside=d*p.k>.0023,exit=d*p.k<-.0023&&v.kind==='gp';
+  if((inside||exit)&&!p.zone){
+   let w=min(p.margin-.08,inside?1.08:.8);
+   if(w>.22){
+    let color=v.kerbs[j%2];
+    belt(a,.023,a+d*w,.068,color,0,b,b+d*w);
+    belt(a+d*w,.068,a+d*w,.01,0x6e6e6b,0,b+d*w,b+d*w)
+   }
+  }
+ }
+ // Staggered grid boxes align with the start grid, even with banking.
+ let dist=road.len-p.s;
+ if(closed&&dist>1&&dist<112&&round(dist/spacing)%2===0){
+  let x=(round(dist/spacing)%4?-1:1)*min(2.55,p.w-1.44);
+  let stripe=(a,b,c,d)=>g.quad(P(a,.033,p,c),P(b,.033,p,c),P(b,.033,p,d),P(a,.033,p,d),0xfffbea);
+  stripe(x-1.15,x+1.15,0,.115);stripe(x-1.15,x-1.05,-1,0);stripe(x+1.05,x+1.15,-1,0)
+ }
+ if(j===0)for(let n=-2;n<=2;n++){
+  B(n*.62,5.26,0,.54,.66,.47,0x17212c);
+  for(let y of [5.1,5.39])B(n*.62,y,-.242,.22,.22,.06,0x682a2b,3)
+ }
+}
+function trackBoundary(v,x,X,belt,B,d,j,p,field){
+ let race=v.kind==='gp',edge=x+d*.15,end=X+d*.15;
+ if(race){
+  let tint=v.kerbs[floor(j/4)%2];
+  belt(x,0,x,.91,tint,19,X,X);
+  belt(x,.91,edge,.91,0xb7c1bf,3,X,end)
+ }else{
+  for(let y of [.3,.5,.7])belt(x,y,x,y+.15,0xadb8b7,3,X,X);
+  B(edge,.4,0,.16,.91,.14,0x788580,3)
+ }
+ let nearGrid=p.s<190||p.s>field.trackEnd-165;
+ if(nearGrid||race&&d*p.k<-.0025||!race&&j%104<40){
+  let h=nearGrid?3.4:2.25;
+  B(edge,h*.5,0,.072,h,.079,0x42515b,3);
+  for(let y of [1.19,h-.43,h])belt(edge,y,edge,y+.027,0x475258,3,end,end);
+  if(j%4===0)B(edge,1.08,0,.18,.17,.11,0xf4d197,4)
+ }
+}
+function pitLaneFront({road,g,p,P,B,field,x,side,j,safe,baseY},v){
+ if(j%4)return;
+ const mid=x+side*12.8,span=road.seg*3.93;
+ if(!safe(mid,8.9))return;
+ let y=min(-1.24,baseY(mid)-.5),col=v.kerbs[0],at=(r,h,z,w,dy,d,c,m=19)=>B(x+side*r,h,z,w,dy,d,c,m);
+ if(side===v.pitSide){
+  at(12.8,(4+y)/2,0,11.4,4-y,span,0xb2b7b4);
+  at(12.3,5.4,0,12.9,2.88,span,0x2d4f65,2);
+  at(12.1,7,0,14.46,.37,span,0xe7ebe6);
+  at(5.8,4.06,0,.76,.42,span,col,3);
+  for(let z of [-4.4,0,4.4]){
+   at(7.06,1.66,z,.14,3.32,4.1,0x212c39,0);
+   at(6.9,3.48,z,.18,.12,3.78,0xf2ebce,4);
+   at(5.73,5.5,z,.23,2.67,.185,0xb3babc,3)
+  }
+  let z=side*2.47;
+  g.label(P(x+side*5.36,6.08,p,-z),P(x+side*5.36,6.08,p,z),P(x+side*5.36,4.68,p,z),P(x+side*5.36,4.68,p,-z),0,0xffffff,true)
+ }else{
+  at(13,(1+y)/2,0,11.9,1-y,span,0x808781);
+  for(let i=0;i<8;i++)at(7.6+i*1.39,1+i*.58,0,1.53,1.22+i*.45,span,i%3?0x536375:col);
+  at(12.81,8.4,0,14.17,.39,span,0xc5d1d6);
+  for(let z of [-5.57,5.57])at(18.42,3.5,z,.24,9.86,.24,0x485765,3);
+  let rng=randGen(j*724+road.id*104);
+  for(let n=0;n<(quality>0?37:12);n++){
+   let row=floor(rng()*7);
+   at(7.57+row*1.39,1.89+row*.805,(rng()-.5)*span,.42,.64,.39,[col,0xd9bd91,0xf2ad51,0x4ba0cd,0x192133][n%5],0)
+  }
+ }
+}
+function alpineSurface(o,v){
+ let {g,p,q,j,side,P,B,x,x2,road,belt,field,baseY,safe}=o;
+ let rng=randGen(1315*j+14*side+16),rock=road.mod.rock??0x846f60;
+ let far=x+side*6,far2=x2+side*6;
+ let point=(a,z)=>{let m=P(z,0,a);m[1]=min(a.y-.34,field.ground(m[0],m[2])-.09);return m};
+ g.quad(P(x,-.046),P(x2,-.046,q),point(q,far2),point(p,far),0x96856d,23);
+ if(j%7===0){
+  B(x+side*.19,.67,0,.085,1.62,.086,0xfd7320);
+  B(x+side*.19,1.23,0,.11,.24,.108,0xffedcd,4)
+ }
+ for(let n=0;n<3;n++){
+  let dist=x+side*(4.9+rng()*23),r=.7+rng()*3.1;
+  if(!safe(dist,r+.45))continue;
+  let y=baseY(dist),a=P(dist,y-r*.71),b=P(dist+side*.3*r,y+r*.82),c=add(b,[.13*r,r*.54,.3*r]);
+  g.tube(a,b,r,rock,23,6,r*.61);
+  g.tube(b,c,r*.61,p.y+road.altitude>v.treeLine+440&&rng()>.67?0xd6dedf:0x887761,23,6,.013)
  }
 }

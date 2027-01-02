@@ -29,7 +29,7 @@ function leaveRace(){
 function commitDamage(){if(race&&!race.practice){car().damage={...race.me.damage};car().crush=race.me.crush.slice();car().tireWear=race.me.wheels.map(w=>w.wear);wearOut(car());persist()}}
 function begin(id,runMode=mode,c=car()){
  if(!licensed(id))return toast(L('请先解锁这条赛道。','Unlock this circuit first.'));
- if(runMode=='endurance'&&roads[id].laps<2)return;
+ if(runMode=='endurance'&&!enduranceEligible(roads[id]))return;
  if(needed(c))return toast(needed(c));
  if(max(0,...Object.values(c.damage))>=99.9&&['eng','body','box','bat','ecu'].some(k=>c.damage[k]>=99.9)){
   toast('无法移动，请先维修');return go('fix')
@@ -38,7 +38,7 @@ function begin(id,runMode=mode,c=car()){
  race=raceCreate(c,id,runMode,opts.difficulty,isMobile,train?{...assists,autoClutch:lesson!=2}:opts.a,runMode=='drag'?save.strip:runMode=='endurance'?save.enduro:save.stage);
  race.me.sens=opts.sens;
  if(runMode=='cup'&&!save.series){save.series={index:0,scores:{}};persist()}
- page='loading';ui.innerHTML=touch.innerHTML='';$('loadingText').textContent=tr('加载赛道 · '+race.road.name);loadbox.style.display='grid';
+ page='loading';ui.innerHTML=touch.innerHTML='';$('loadingText').textContent=tr('加载赛道 · '+courseTitle(race.road));loadbox.style.display='grid';
  let active=race;
  requestAnimationFrame(()=>requestAnimationFrame(()=>{
   if(race!==active)return;
@@ -53,7 +53,7 @@ function pause(on){
 }
 function pausePage(){
  let b=race.me;
- return `<div class="backdrop"><div class="pop stack"><div class="eyebrow">paused</div><h2>比赛暂停</h2><p>${race.road.name}　${clock(race.time)}　${diffNames[race.diff]}</p>${btn('继续驾驶','resume','primary')}${race.road.stint&&b.lap+1<race.road.laps&&!b.pitting?btn(race.pitCall?L('取消进站','Cancel pit stop'):L('预约进站 · 10 秒','Request pit stop · 10 s'),'pitCall'):''}${btn('本场重试','retry')}${btn('车辆复位 · +3 秒','respawn')}<div class="screenToggles">${deckButton()}${fullButton(true)}</div>${btn('设置与键位','settings')}${btn(race.mode=='school'?'返回学校':'返回主页','abandon','ghost')}<small>${race.practice?'本场不保留车损。':'退出或重试将保留本场车损。'}</small></div></div>`
+ return `<div class="backdrop"><div class="pop stack"><div class="eyebrow">paused</div><h2>比赛暂停</h2><p>${courseTitle(race.road)}　${clock(race.time)}　${diffNames[race.diff]}</p>${btn('继续驾驶','resume','primary')}${race.road.stint&&b.lap+1<race.road.laps&&!b.pitting?btn(race.pitCall?L('取消进站','Cancel pit stop'):L('预约进站 · 10 秒','Request pit stop · 10 s'),'pitCall'):''}${btn('本场重试','retry')}${btn('车辆复位 · +3 秒','respawn')}<div class="screenToggles">${deckButton()}${fullButton(true)}</div>${btn('设置与键位','settings')}${btn(race.mode=='school'?'返回学校':'返回主页','abandon','ghost')}<small>${race.practice?'本场不保留车损。':'退出或重试将保留本场车损。'}</small></div></div>`
 }
 const dragMoney=(pos,d,n)=>round(([112,168,195][n]+(pos==1?106:0))*factors[d]);
 function slipDetails(r){
@@ -100,7 +100,7 @@ function results(){
  let r=race,b=r.me,{points,items,series}=result;
  if(r.trial)return trialResults(r,result);
  let name=r.over=='lane'?L('压越中线 · 判负','Lane violation · DQ'):r.over=='finish'?r.practice?'练习完成':r.pos==1?'夺得冠军':'完赛 · 第 '+r.pos+' 名':r.over=='dnf'?(b.damage.body>=99.9?L('DNF · 车体损毁','DNF · Crash damage'):'DNF · 车辆故障'):'警察截停';
- return `<div class="backdrop"><div class="pop stack"><div class="eyebrow">${r.road.name}${r.drag?' · '+shortDist(r.road.finish):r.road.stint?L(' · 耐力赛',' · Endurance'):''} / results</div><h2>${name}</h2>
+ return `<div class="backdrop"><div class="pop stack"><div class="eyebrow">${courseTitle(r.road)}${r.drag?' · '+shortDist(r.road.finish):r.road.stint?L(' · 耐力赛',' · Endurance'):''} / results</div><h2>${name}</h2>
  <div class="spread"><b>${clock(eventTime(r)+r.penalty)}</b><small>已行驶 ${km(b.metres)}${r.drag||r.road.point?'':'　最快圈 '+clock(b.fast)}　罚时 +${r.penalty}s</small></div>
  ${sectorResults(r)}
  ${r.drag?slipDetails(r):`<div class="spread driftSummary"><span>${L('有效漂移','Clean drifts')}　<b>${b.slide.caught}</b></span><span>${L('最长漂移','Longest slide')}　<b>${shortDist(b.slide.best)}</b></span></div>`}
@@ -188,7 +188,7 @@ function action(code){
    let choice=pageTracks(j,mode=='endurance')[0];if(choice){save.track=choice.id;delete save.lastRoute}break
   }
   case 'route':if(roads[j]){save.track=j;delete save.lastRoute}break;
-  case 'mode':if(!raceModes[j])return;mode=raceModes[j];if(mode=='endurance'&&roads[save.track].laps==1)save.track=0;break;
+  case 'mode':if(!raceModes[j])return;mode=raceModes[j];if(mode=='endurance'&&!enduranceEligible(roads[save.track]))save.track=0;break;
   case 'resetCup':return ask('重置锦标赛','本赛季积分和站次将清零，已获得的改装积分保留。',()=>{save.series=null;persist();renderUI()});
   case 'start':return begin(j);
   case 'pick':save.active=j;break;
@@ -222,6 +222,14 @@ function action(code){
   case 'nextBrief':if(++lessonStep>=2)return completeLesson();break;
   case 'skipLesson':leaveRace();return go('school');
   case 'diff':opts.difficulty=j;break;
+  case 'officialRace':{
+   let p=packs.find(v=>v.official&&v.slot);
+   if(!race&&p){
+    mode='single';save.track=p.tracks[0].card.id;delete save.lastRoute;
+    persist();return go('track')
+   }
+   return
+  }
   case 'modFolder':return pickMods();
   case 'modRefresh':return pickMods(true);
   case 'modToggle':return toggleMod(j);

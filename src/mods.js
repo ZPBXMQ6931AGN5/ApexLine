@@ -38,11 +38,12 @@ function readPackage(name,raw){
  let v=modObject(JSON.parse(raw.replace(/^\uFEFF/,''),(k,a)=>{
   if(['prototype','__proto__','constructor'].includes(k))modIssue('reserved key');return a
  }),'JSON');
- modKeys(v,'format version id name revision '+(type=='map'?'tracks':'frames parts'));
+ modKeys(v,'format version id name revision '+(type=='map'?'tracks attribution':'frames parts'));
  if(v.version!==1||v.format!=='apex.'+type)modIssue('format / version');
  let id=modId(v.id),revision=modNum(v.revision??1,'revision',1,999999,true);
  let pack={id,type,revision,key:type+'-'+id+'-'+revision,name:modText(v.name,'name'),file:name,slot:0};
  if(type=='map'){
+  pack.attribution=v.attribution===undefined?'':modText(v.attribution,'attribution',320);
   let codes=new Set();
   pack.tracks=expandRoutes(modArray(v.tracks,'tracks',1,16)).map((t,j)=>{
    try{let m=readTrack(t,pack);if(codes.has(m.num))modIssue('duplicate code');codes.add(m.num);return m}
@@ -52,9 +53,18 @@ function readPackage(name,raw){
  }else readVehiclePack(v,pack);
  return pack
 }
+function readVenue(o){
+ if(o===undefined)return null;
+ modKeys(modObject(o,'venue'),'kind kerbs pits treeLine');
+ let kind=modEnum(o.kind,'venue.kind',['gp','forest','climb']);
+ let pits=modEnum(o.pits??'none','venue.pits',['none','left','right']);
+ let kerbs=modArray(o.kerbs??['#cf3224','#f3eee2'],'venue.kerbs',2,2).map(modColor);
+ let treeLine=modNum(o.treeLine??10100,'venue.treeLine',-500,10100);
+ return {kind,kerbs,pitSide:pits==='none'?0:pits==='left'?-1:1,treeLine}
+}
 function readTrack(t,pack){
  modObject(t,'track');
- modKeys(t,'code name kind description length laps points radius lanes laneWidth altitude height biome road speed districts structures forks surfaces traffic police wet rough grip sky ground rock weather time unlock markings landmarks topology next widths bank shoulder buffer lines environment timing splits centerLines opposing');
+ modKeys(t,'code name kind description length laps points radius lanes laneWidth altitude height biome road speed districts structures forks surfaces traffic police wet rough grip sky ground rock weather time unlock markings landmarks topology next widths bank shoulder buffer lines environment timing splits centerLines opposing venue');
  const point=modEnum(t.topology??'loop','topology',['point','loop'])==='point';
  if(typeof t.code!='string'||!/^[0-9A-F]$/i.test(t.code))modIssue('code');
  const num=parseInt(t.code,16),key=pack.key+'-'+num,len=modNum(t.length,'length',point?200:1200,60000,true);
@@ -109,9 +119,11 @@ function readTrack(t,pack){
  if(places[0][0])modIssue('districts[0]');
  let titles=[],spans=[],branches=[],forks=[],surfaces=[];
  for(let a of modArray(t.structures??[],'structures',0,32)){
-  let [tag,start,end,cn,en,style]=modArray(a,'structure',5,6);
+  let [tag,start,end,cn,en,style,model]=modArray(a,'structure',5,7);
+  if(model!==undefined&&style!=='suspension')modIssue('suspension profile');
   modNum(start,'structure s',(spans.at(-1)?.[2]??0)+12,len-100);modNum(end,'structure end',start+80,len-10);
   spans.push([modEnum(tag,'structure type',['T','B','V']),start,end,style===undefined?null:modEnum(style,'structure style',tag==='T'?tunnelKinds:bridgeKinds)]);
+  if(model!==undefined)spans.at(-1).push(modEnum(model,'suspension profile',Object.keys(suspensionProfiles)));
   titles.push(modText(cn,'structure',24)+' '+modText(en,'structure'))
  }
  for(let a of modArray(t.surfaces??[],'surfaces')){
@@ -168,7 +180,7 @@ function readTrack(t,pack){
  let wet=modNum(t.wet??0,'wet',0,1),mu=modNum(t.grip??1,'grip',.45,1.5),rough=modNum(t.rough??0,'rough',0,.85);
  let route=[name,kind,modText(t.weather??(wet?'Rain':'Clear'),'weather'),modText(t.time??'Day','time'),0,modNum(t.police??0,'police',0,5,true),laps,8,mu,wet,rough,raw.map(a=>a.map(v=>v/10))];
  let spec=[len,lanes,0,modNum(t.radius??110,'radius',18,1200),0,800,modText(t.description??kind,'description',160)];
- return {...stageOptions(t,len,point),opposing,centerLines,num,key,route,spec,biome,sky,ground,rock,altitude,heightAt,tapers,spans,forks,surfaces,landmarks,markings,price,traffic,
+ return {...stageOptions(t,len,point),venue:readVenue(t.venue),opposing,centerLines,num,key,route,spec,biome,sky,ground,rock,altitude,heightAt,tapers,spans,forks,surfaces,landmarks,markings,price,traffic,
   laneWidth:modNum(t.laneWidth??3.75,'laneWidth',3.25,4.5),gazette:[road,speed,branches,titles,places]}
 }
 
@@ -361,9 +373,10 @@ function setCarPack(pack,enable){
 }
 function estimateCacheReset(){estCache.clear()}
 
+const enduranceEligible=t=>!!t&&!t.point&&(t.laps>1||!!t.mod);
 function pageTracks(n,end=false){
  let list=n?Array.from(mapSpecs.values()).filter(m=>m.page===n).map(m=>m.card):roads.slice(0,16);
- return list.filter(t=>!end||t.laps>1)
+ return list.filter(t=>!end||enduranceEligible(t))
 }
 function dropMap(pack){
  for(let m of pack.tracks){
@@ -409,7 +422,7 @@ function mapPager(page,end){
  if(!mapSpecs.size)return '';
  let rows=[{slot:0,name:L('游戏自带','Base game')},...packs.filter(p=>p.type=='map'&&p.slot).sort((a,b)=>a.slot-b.slot)];
  let current=rows.find(v=>v.slot===page);
- return `<div class="modPager"><div><small>${L('地图页','Map page')}　</small><b>${current?.name||'APEX LINE'}</b></div>
+ return `<div class="modPager"><div><small>${L('地图页','Map page')}　</small><b>${current?.official?L('世界知名赛道合集','World Circuits'):current?.name||'APEX LINE'}</b></div>
  <div class="tabs">${rows.map(p=>btn(String(p.slot),'mapPage:'+p.slot,page==p.slot?'active':'',!pageTracks(p.slot,end).length)).join('')}</div></div>`
 }
 const modPrefs=persistKey+':mounts';
@@ -420,7 +433,11 @@ function mountPrefs(){
  }catch{return {}}
 }
 function rememberMods(){
- let enabled=Object.fromEntries(packs.filter(p=>p.slot).map(p=>[p.key,p.slot]));
+ // Preserve external selections until their folder has been reopened.
+ let enabled=modRoot?{}:mountPrefs();
+ for(let p of packs)if(!p.invalid){
+  if(p.slot)enabled[p.key]=p.slot;else delete enabled[p.key]
+ }
  try{localStorage.setItem(modPrefs,JSON.stringify(enabled))}catch{}
 }
 function applyPack(p,on,preferred){
@@ -440,7 +457,7 @@ function clearMods(forget=true){
  if(race||modBusy&&forget)return;
  for(let p of packs)if(p.slot)applyPack(p,false);
  packs.length=0;
- if(forget){modRoot='';modHandle=null;rememberMods();modNote='';persist();renderUI(true)}
+ if(forget){modRoot='';modHandle=null;try{localStorage.setItem(modPrefs,'{}')}catch{}offerOfficial();modNote='';persist();renderUI(true)}
 }
 function safeMod(s){return String(s).replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';')}
 function modPage(){
@@ -450,18 +467,18 @@ function modPage(){
  <div class="row">${tag('.map　'+maps+'/9')+tag('.car　'+cars+'/1')}</div></div>
  <p>${L('选择游戏所在目录或单独的模组目录，勾选要挂载的文件。只在本机读取目录顶层的 .map、.gpx 和 .car，无需复制游戏文件。','Open the game folder or a separate mod folder, then tick packages to mount. Only top-level .map, .gpx and .car files are read locally. No copy of the game is required.')}</p>
  ${modRoot?'<div class="modPath">'+L('当前目录','Folder')+'　<b>'+safeMod(modRoot)+'</b></div>':''}
- <div class="row">${btn(label,'modFolder','primary',locked)}${modHandle?btn(L('重新读取','Reload folder'),'modRefresh','ghost',locked):''}${btn(L('全部卸载','Unmount all'),'modClear','ghost',locked||!packs.length)}</div>
+ <div class="row">${btn(label,'modFolder','primary',locked)}${modHandle?btn(L('重新读取','Reload folder'),'modRefresh','ghost',locked):''}${btn(L('全部卸载','Unmount all'),'modClear','ghost',locked||!(modRoot||packs.some(p=>p.slot)))}</div>
  <small>${race?L('请先退出当前赛事。','Leave the current event first.'):modBusy?L('正在检查文件…','Checking files…'):safeMod(modNote)||L('重新打开游戏时请再选择目录，之前的勾选会自动恢复。','Choose the folder again after reopening. Previous selections will be restored.')}</small>`;
  function groupOf(type){
   let out=packs.map((p,j)=>{
-   if(p.type!==type)return '';
+   if(p.type!==type||p.official)return '';
    let summary=p.invalid?safeMod(p.invalid):p.type=='map'?p.tracks.length+L(' 条赛道',' courses'):p.frames.length+L(' 款车架 · ',' frames · ')+p.parts.length+L(' 款零件',' parts');
    let no=locked||!!p.invalid;
-   return `<button type="button" role="checkbox" class="modRow ${p.slot?'chosen':''}" aria-checked="${!!p.slot}" data-act="modToggle:${j}" ${no?'disabled':''}><i>${p.slot?'✓':''}</i><span><b>${safeMod(p.name)}</b><small>${safeMod(p.file)} · ${summary}</small></span><strong>${p.invalid?'!':p.slot?type=='map'?'P'+p.slot:'ON':'—'}</strong></button>`
+   return `<button type="button" role="checkbox" class="modRow ${p.slot?'chosen':''}" aria-checked="${!!p.slot}" data-act="modToggle:${j}" ${no?'disabled':''}><i>${p.slot?'✓':''}</i><span><b>${safeMod(p.name)}</b><small>${safeMod(p.file)} · ${summary}</small>${p.attribution?`<small class="mapCredit">${safeMod(p.attribution)}</small>`:''}</span><strong>${p.invalid?'!':p.slot?type=='map'?'P'+p.slot:'ON':'—'}</strong></button>`
   }).join('');
   return panel(`<h3>${type=='map'?L('地图模组','Map packs'):L('车辆模组','Vehicle packs')}　.${type}</h3>${out||'<small>'+L('未发现模组','No packages found')+'</small>'}`)
  }
- return `<div class="stack">${panel(top)}<div class="split">${groupOf('map')}${groupOf('car')}</div>
+ return `<div class="stack">${officialCard(locked)}${panel(top)}<div class="split">${groupOf('map')}${groupOf('car')}</div>
  <small>${L('卸载时保留模组车库和赛道纪录。若原车零件已被移用，可在车库恢复基础配置。仅在赛事外切换模组。','Mod inventory and records survive unmounting. If stock parts are in use elsewhere, restore the starter build in Garage. Switch packs outside events.')}</small></div>`
 }
 async function scanMods(files){
@@ -469,7 +486,8 @@ async function scanMods(files){
  let found=[],seen=new Set();
  for(let f of root.filter(f=>/\.(map|car|gpx)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))){
   try{
-   let pack=readPackage(f.name,await f.text()),key=pack.type+':'+pack.id;
+   let raw=await f.text(),pack=readPackage(f.name,raw),key=pack.type+':'+pack.id;
+   if(pack.type==='map'&&raw.trim().replaceAll('\r\n','\n')===officialSource())pack.official=true;
    if(seen.has(key))modIssue('duplicate id');seen.add(key);found.push(pack)
   }catch(e){found.push({type:/\.car$/i.test(f.name)?'car':'map',file:f.name,name:L('文件无效','Invalid file'),slot:0,invalid:String(e.message).slice(0,118)})}
  }
@@ -489,6 +507,7 @@ async function readModFolder(files,name,dir=null){
   let prefs=mountPrefs();clearMods(false);
   modRoot=name;modHandle=dir;
   for(let p of found)packs.push(p);
+  offerOfficial();
   for(let p of packs)if(!p.invalid&&prefs[p.key]){
    try{applyPack(p,true,prefs[p.key])}catch(e){p.invalid=e.message}
   }
@@ -514,3 +533,35 @@ $('modFolder').onchange=e=>{
  const files=Array.from(e.target.files);e.target.value='';
  if(files.length)readModFolder(files,files[0].webkitRelativePath?.split('/')[0]||L('所选目录','Selected folder'))
 };
+
+// The offline catalogue entry uses the same schema and mount budget as a
+// file from disk. A local variant with the same id takes precedence.
+function officialSource(){return $('worldCircuits')?.textContent.trim()||''}
+function offerOfficial(){
+ let raw=officialSource();if(!raw)return;
+ try{
+  let p=readPackage('WorldCircuits.map',raw);
+  if(packs.some(q=>q.id===p.id&&q.type==='map'))return;
+  p.official=true;packs.unshift(p);return p
+ }catch(e){modNote=L('官方地图读取失败','Bundled map unavailable')+' · '+e.message}
+}
+function restoreOfficial(){
+ let p=offerOfficial();if(!p)return;
+ let slot=mountPrefs()[p.key];
+ if(!slot)return;
+ try{mountMap(p,slot)}catch(e){modNote=e.message}
+}
+function officialCard(locked){
+ let j=packs.findIndex(p=>p.official);if(j<0)return '';
+ let p=packs[j],preview=p.tracks[0],route=preview.route[11];
+ let line=route.filter((_,i)=>!(i%2)).map(([x,z])=>({x,z}));
+ return `<div class="officialMap">
+ <div class="worldOutline" aria-hidden="true">${pathSVG({line,laps:2,forks:[],nCP:0})}</div>
+ <div class="officialInfo"><div class="eyebrow">APEX LINE　/　WORLD CIRCUITS</div>
+ <h3>${L('世界知名赛道合集','World Circuits')} <small>× ${p.tracks.length}</small></h3>
+ <div>${L('官方地图包 · 纽北、派克峰、斯帕、铃鹿、上海等','Official map pack · Nordschleife, Pikes Peak, Spa, Suzuka, Shanghai and more')}</div>
+ <small>${L('已内置，挂载占用一个地图位。无需选择目录。','Bundled offline. Mounting uses one map slot. No folder required.')}</small>
+ <small class="mapCredit">${safeMod(p.attribution)}</small></div>
+ <div class="stack"><button type="button" class="modRow ${p.slot?'chosen':''}" role="checkbox" data-act="modToggle:${j}" aria-checked="${!!p.slot}" ${locked?'disabled':''}><i>${p.slot?'✓':''}</i><span>${p.slot?L('已挂载','Mounted'):L('挂载地图','Mount pack')}</span><strong>${p.slot?'P'+p.slot:''}</strong></button>
+ ${p.slot?btn(L('选择赛事','Select event'),'officialRace','primary',locked):''}</div></div>`
+}

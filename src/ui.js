@@ -60,17 +60,44 @@ function screen(h,sub,body,right='',extra=''){
 }
 function home(){
  let c=car(),s=estimate(c);
- return `<div class="cover"></div><div class="hero"><div class="eyebrow">${L('APEX &nbsp; LINE &nbsp; / &nbsp; 1.8.1','ROAD SERIES &nbsp; / &nbsp; 1.8.1')}</div><h1>${L('弧线<em>竞速</em>','APEX <em>LINE</em>')}</h1><div class="subtitle">改装 · 竞速 · 突围</div>
+ return `<div class="cover"></div><div class="hero"><div class="eyebrow">${L('APEX &nbsp; LINE &nbsp; / &nbsp; 1.8.2','ROAD SERIES &nbsp; / &nbsp; 1.8.2')}</div><h1>${L('弧线<em>竞速</em>','APEX <em>LINE</em>')}</h1><div class="subtitle">改装 · 竞速 · 突围</div>
  ${btn(icon('flag')+'开始比赛'+icon('arrow'),'track','big primary')}
  ${btn(icon('school')+'驾驶学校'+tag(save.school==127?'已结业':!save.seen?'新手推荐':'训练课程'),'school','school')}
  ${btn('<svg viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 20 11 4l5 9 5-6 8 13zM11 20l5-4-5-5"/></svg>'+L('跑山计时','Mountain run')+tag('12 '+L('赛段','STAGES')),'openPass','school hillLink')}</div>
  <div class="help" id="sourceHelp">${sourceHelp()}</div>
  <div class="vehicle"><strong>${frames[c.frame].name}</strong><div><small>动力总成</small><b>${parts[c.gear.eng]?.name||'待安装'}</b></div><div><small>传动系统</small><b>${parts[c.gear.box]?.name||'待安装'} · ${c.drive}</b></div><div><small>峰值功率</small><b>${s?s.kw+' kW':'—'}</b></div></div>`
 }
+function courseTitle(t,key='name'){
+ let value=t[key];
+ if(!mapSpecs.get(t.id)?.venue)return value;
+ let names=value.split(' · ');
+ return names.length===2?L(...names):value
+}
+const sectorInk=['#ff8b50','#58d7c2','#a5b9ff','#efbc68','#b79bfa','#d5ed68'];
+function sectorLines(t,xy){
+ if(!t.mod?.venue||!t.mod.splits.length)return '';
+ let start=0;
+ return [...t.mod.splits,t.lapLen].map((end,i)=>{
+  let points=[t.sample(start),...t.line.filter(p=>p.s>start&&p.s<end),t.sample(end)];
+  let coords=points.map(p=>xy(p).map(v=>v.toFixed(2)).join(',')).join(' ');
+  start=end;
+  return `<polyline points="${coords}" stroke="${sectorInk[i%6]}" fill="none" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>`
+ }).join('')+(t.point?`<circle cx="${xy(t.line.at(-1))[0]}" cy="${xy(t.line.at(-1))[1]}" r="4" fill="#fff" stroke="#0f1926" stroke-width="1.3"/>`:'')
+}
+function venueInfo(t){
+ let text=t.desc.split('|'),start=0;
+ let sectors=t.mod.splits.length?[...t.mod.splits,t.lapLen].map((end,i)=>{
+  let distance=end-start;start=end;
+  return `<span style="--ink:${sectorInk[i%6]}"><b>S${i+1}</b> ${km(distance)}</span>`
+ }).join(''):'';
+ return `<div class="sectorKey">${sectors}</div>
+ <small>${text.length===2?L(...text):t.desc}　${L('最大坡度','Max grade')} ${t.maxGrade}%</small>
+ ${elevation(t)}`
+}
 function pathSVG(t,mini=false){
  let pts=t.line,X=pts.map(p=>p.x),Z=pts.map(p=>p.z),x0=min(...X),z0=max(...Z),w=max(...X)-x0,h=z0-min(...Z),scale=140/max(w,h),
    xy=p=>[(p.x-x0)*scale+10,(z0-p.z)*scale+10],d='M'+pts.filter((p,i)=>!mini||i%3==0).map(p=>xy(p).map(v=>v.toFixed(1)).join(' ')).join('L')+(t.point||t.laps==1&&!t.mod?'':'Z');
- return `<svg class="route" viewBox="0 0 ${w*scale+20} ${h*scale+20}"><path d="${d}" stroke="${mini?'currentColor':'#b1cadf'}" fill="none" stroke-width="${mini?6:4}" stroke-linejoin="round"/>${mini?'':t.forks.map(f=>'<path fill="none" stroke-width="2.4" stroke="'+(f.short?'#62e4ce':'#ffb272')+'" d="M'+f.line.map(p=>xy(p).map(v=>v.toFixed(1)).join(' ')).join('L')+'"/>').join('')}${mini?'':Array.from({length:t.nCP},(_,i)=>{let [x,y]=xy(t.sample((t.start||0)+i*t.interval));return `<circle cx="${x}" cy="${y}" r="${i?1.63:4.31}" stroke="#0a1927" stroke-width="1.4" fill="${i?'white':'#ff601a'}"/>`}).join('')}</svg>`
+ return `<svg class="route" viewBox="0 0 ${w*scale+20} ${h*scale+20}"><path d="${d}" stroke="${mini?'currentColor':'#b1cadf'}" fill="none" stroke-width="${mini?6:4}" stroke-linejoin="round"/>${mini?'':sectorLines(t,xy)}${mini?'':t.forks.map(f=>'<path fill="none" stroke-width="2.4" stroke="'+(f.short?'#62e4ce':'#ffb272')+'" d="M'+f.line.map(p=>xy(p).map(v=>v.toFixed(1)).join(' ')).join('L')+'"/>').join('')}${mini?'':Array.from({length:t.nCP},(_,i)=>{let [x,y]=xy(t.sample((t.start||0)+i*t.interval));return `<circle cx="${x}" cy="${y}" r="${i?1.63:4.31}" stroke="#0a1927" stroke-width="1.4" fill="${i?'white':'#ff601a'}"/>`}).join('')}</svg>`
 }
 const tour=[0,2,5,8,9];
 function stripPage(){
@@ -90,21 +117,21 @@ function stripPage(){
 function trackPage(){
  if(mode=='pass')return passPage();
  if(mode=='drag')return stripPage();
- const k=raceModes.indexOf(mode),cup=mode=='cup',end=mode=='endurance',id=cup?tour[save.series?.index||0]:end&&roads[save.track].laps<2?0:save.track;
+ const k=raceModes.indexOf(mode),cup=mode=='cup',end=mode=='endurance',id=cup?tour[save.series?.index||0]:end&&!enduranceEligible(roads[save.track])?0:save.track;
  const t=eventRoad(id,mode,save.enduro),c=car(),d=opts.difficulty,pro=id%16>=10,locked=!licensed(id),price=unlockCost(id);
  const pg=routePage(id),allTracks=pageTracks(pg,end),base=allTracks.filter(v=>v.id%16<10),advanced=allTracks.filter(v=>v.id%16>=10),levels=pro?advanced:base;
  const grid=`<div class="tabs seriesSwitch">${btn(L('基础赛道','Road series')+'　'+base.length,'route:'+(base[0]?.id??0),pro?'':'active',!base.length) }${btn(L('进阶赛道','Advanced')+'　'+advanced.filter(v=>licensed(v.id)).length+'/'+advanced.length,'route:'+(advanced[0]?.id??0),pro?'active':'',!advanced.length)}</div>
- <div class="trackgrid">${levels.map(v=>btn(`<i class="id">${routeCode(v.id)}</i><span><b>${v.name}</b><small>${v.kind} · ${km(v.lapLen)}${v.cops&&!end&&k!=1?' · 警':''}</small>${licensed(v.id)?'':'<small class="cost">◇　P '+fmt(unlockCost(v.id))+'</small>'}</span>${pathSVG(v,true)}`,'route:'+v.id,'item '+(v.id==id?'active':'')+(licensed(v.id)?'':' locked'))).join('')}</div>
- ${pro?elevation(t):''}`;
+ <div class="trackgrid">${levels.map(v=>btn(`<i class="id">${routeCode(v.id)}</i><span><b>${courseTitle(v)}</b><small>${courseTitle(v,"kind")} · ${km(v.lapLen)}${v.cops&&!end&&k!=1?' · 警':''}</small>${licensed(v.id)?'':'<small class="cost">◇　P '+fmt(unlockCost(v.id))+'</small>'}</span>${pathSVG(v,true)}`,'route:'+v.id,'item '+(v.id==id?'active':'')+(licensed(v.id)?'':' locked'))).join('')}</div>
+ ${pro&&!t.mod?.venue?elevation(t):''}`;
  const ready=locked?btn(price>save.points?L('解锁还需 ','Need ')+fmt(price-save.points)+' P':L('永久解锁','Unlock permanently')+' '+routeCode(id)+'　·　P '+fmt(price),'unlock:'+id,'primary wide',price>save.points):
  needed(c)?`<p class="warning">${needed(c)}</p>${btn('前往库存','inventory','primary')}`:btn('前往发车格 '+icon('arrow'),'start:'+id,'primary wide');
  const endurance=end?`<div class="spread"><b>${L('耐力赛','Endurance')}</b>${tabs(endurLaps.map(n=>n+L(' 圈',' laps')),save.enduro,'enduro')}</div>
  <small>${L('限环道，无警力。按 ','Circuits only, no police. Use ')}<b>${usingPad()?padKey('pit'):isTouch()?'PIT':keyText('pit')}</b>${L(' 预约下圈整备。过线停 10 秒，换胎、换刹车片、降温并补充电量和氮气。赛前损伤仍需回库维修。',' to pit at the next lap line. Stop for 10 s to change tyres and pads, cool down and refill charge and nitrous. Prior damage needs garage repairs.')}</small>`:'';
  return screen('选择赛事','race select',`<div class="split"><div class="stack">
  ${cup?panel(`<h3>弧线杯 · 五站锦标赛</h3><p>每站按完赛名次累积赛季分。最后一站后按总分评定冠军，赛事之间可返回车库换车或维修。</p>${tour.map((i,j)=>line(pad(j+1)+'　'+roads[i].name,j<(save.series?.index||0)?'已完赛':id==i?'<em>本站</em>':km(roads[i].finish))).join('')}${save.series?btn('重置赛季','resetCup'):''}`):grid}
- <small>${k==1?'自由试跑不计积分，也不保留车损。按路牌并线可选支路。':'按路牌转向驶入支路，主线与支路均计时。'+(usingPad()?'↑':isTouch()?L('点小地图','Tap the map'):keyText('map'))+' 切换近景地图。'}</small>${cup?'':mapPager(pg,end)}</div>
- ${panel(`<div class="row"><h3>${t.name}</h3>${id?`<span class="routeCode">${gazetteer[id][0]}</span>`:''}${tag(t.point||t.laps==1&&!t.mod?'单程':(t.laps-Number(!!t.flying))+' 圈'+(t.flying?L(' + 出场圈',' + out lap'):''))}${tag(t.tod+' · '+t.weather)}</div><div class="mapview"><span class="tag">${routeCode(id)}</span>${pathSVG(t)}</div>
- <small>${t.desc}　${t.altitude?'ALT '+t.altitude+' m　':''}${min(...t.lanes)}–${max(...t.lanes)} 车道　最大坡度 ${t.maxGrade}%</small>
+ <small>${t.mod?.venue?L('按分段线计时。自由练习不计积分，也不保留车损。','Sector timing is active. Practice has no scoring or lasting damage.'):k==1?'自由试跑不计积分，也不保留车损。按路牌并线可选支路。':'按路牌转向驶入支路，主线与支路均计时。'+(usingPad()?'↑':isTouch()?L('点小地图','Tap the map'):keyText('map'))+' 切换近景地图。'}</small>${cup?'':mapPager(pg,end)}</div>
+ ${panel(`<div class="row"><h3>${courseTitle(t)}</h3>${id?`<span class="routeCode">${gazetteer[id][0]}</span>`:''}${tag(t.point||t.laps==1&&!t.mod?'单程':(t.laps-Number(!!t.flying))+' 圈'+(t.flying?L(' + 出场圈',' + out lap'):''))}${tag(t.tod+' · '+t.weather)}</div><div class="mapview"><span class="tag">${routeCode(id)}</span>${pathSVG(t)}</div>
+ ${t.mod?.venue?venueInfo(t):`<small>${t.desc}　${t.altitude?'ALT '+t.altitude+' m　':''}${min(...t.lanes)}–${max(...t.lanes)} 车道　最大坡度 ${t.maxGrade}%</small>`}
  ${endurance}${openRoad(id)&&k===1?trafficPicker('practiceTraffic',id):''}
  ${t.forks.length?`<div class="routeExits">${t.forks.map(f=>`<small class="${f.short?'good':'warning'}"><b><i>${L('出口','Exit')} ${pad(f.id)}</i>${L(...gazetteer[id][2][f.id-1])}</b>${km(f.start)} ${f.side>0?'右':'左'}侧${f.title} ${f.short?'−':'+'}${round(abs(f.diff))} m</small>`).join('')}</div>`:''}
  <div class="spread"><span>主线总里程 <b>${km(t.point?t.mod.distance:t.finish)}</b>　${t.cops&&k!=1?'<span class="warning">警察拦截</span>':'无警力'}</span><small>最佳 ${clock(save.best[eventKey(mode,id,save.enduro)])}</small></div>

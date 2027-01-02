@@ -77,7 +77,7 @@ function reserveSites(road,clear,ground){
      let i=round(base/road.seg)+k,p=road.pt(i),s=p.s;
      if(s>=end||s<first)break;
      if(p.zone=='T'||road.pt(i+7).zone=='T'||road.pt(i-7).zone=='T')continue;
-     if(!id&&(s<230||s>road.lapLen-152))continue;
+     if((!id||road.mod?.venue?.pitSide)&&(s<230||s>road.lapLen-152))continue;
      let side=(!lateral&&k%2)?-preferred:preferred;if(id==2&&!lateral)side=1;
      if(p.f&&p.f.side==side||p.apron&&p.apron.side==side)continue;
      let dist=p.w+(p.margin??verge)+offset*(.96+rng()*.32),off=side*dist;

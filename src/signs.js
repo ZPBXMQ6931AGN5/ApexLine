@@ -28,7 +28,7 @@ function wayPlan(run){
   }
  }
  const warn=(shape,cn,en,extra=0)=>({type:'warn',f:face('warning',shape,extra),pl:face('plate',cn,en)});
- if(id){
+ if(id&&(!road.mod?.venue||road.mod.venue.kind==='climb')){
   for(let f of road.forks){
    let branch=branches[f.id-1],dest=places.find(a=>a[0]>f.end+125)||places[0];
    let exit=pad(f.id),dir=f.side;
@@ -162,6 +162,7 @@ function wayPlan(run){
   }
  }else{
   for(let t of road.turns)if(t.angle>37)for(let d of [150,100,50]){
+   if(road.mod?.venue&&abs(pt(round((t.start-d)/seg)).k)>.009)continue;
    add(t.start-d,{type:'race',f:face('race',d),side:-t.dir},0,3)
   }
  }

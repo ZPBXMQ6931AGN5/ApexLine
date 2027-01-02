@@ -1,6 +1,15 @@
 // Structure styles remain separate from the B / T / V road classes used by
 // weather, navigation, collision limits and the recording format.
 const bridgeKinds=['girder','arch','frame','stayed','suspension'];
+const suspensionProfiles={
+ // Light reinforced concrete portals above an aerodynamic twin box.
+ strait:{concrete:0xe5e4d9,shade:0xa2b4bb,trim:0x317696,steel:0x34617c,cable:0xf3ede1,band:0x26445d,light:0x9bfbff,spacing:15.5,sag:.102,side:.33},
+ // Wide portal, red saddle housings and one enclosed steel box.
+ estuary:{concrete:0xddd5bf,shade:0xb5afa6,trim:0xbf4531,steel:0x688096,cable:0xffecba,band:0x7b3731,light:0xffc575,spacing:12.5,sag:.112,side:.3},
+ // Riveted steel portals with diagonal bracing.
+ truss:{concrete:0xb04733,shade:0x713628,trim:0xe07d48,steel:0x713835,cable:0xd96543,band:0x612d26,light:0xffdf9b,spacing:11,sag:.12,side:.39}
+};
+const suspensionByRoute={1:'estuary',2:'strait',5:'estuary',7:'truss',8:'truss',10:'strait',14:'strait'};
 const tunnelKinds=['mountain','urban','underwater'];
 const centrePaint=['double','solid','dashed','dashLeft','dashRight','none'];
 const crossingsByRoute=[
@@ -22,9 +31,10 @@ const crossingsByRoute=[
  ['mountain','arch','mountain','girder','mountain','frame','stayed','mountain']
 ];
 function spanDefaults(id,spans,mod){
- return spans.map(([type,start,end,style],index)=>{
+ return spans.map(([type,start,end,style,model],index)=>{
   let kind=style??(!mod?crossingsByRoute[id]?.[index]:null);
   if(!kind)kind=type==='T'?([1,5].includes(terrainId(id))?'urban':'mountain'):type==='V'?'girder':end-start>510?'stayed':'girder';
+  if(kind==='suspension')return [type,start,end,kind,model||(!mod&&suspensionByRoute[id])||([1,5].includes(terrainId(id))?'estuary':terrainId(id)===2?'strait':'truss')];
   return [type,start,end,kind]
  })
 }
@@ -70,6 +80,34 @@ function stripeRoad(pts,pt,id,seg,mod){
  }
 }
 
+// Choose a low-deflection chord on stock bridges before resampling.
+// Ease back onto the original approach at both ends. Never reshape imported GPS.
+function alignSuspension(base,spans,seg){
+ for(let [,start,end,kind] of spans){
+  if(kind!=='suspension')continue;
+  let first=ceil(start/seg),last=min(base.length-1,floor(end/seg));
+  let best=null,score=-Infinity;
+  for(let n=last-first-2;n>50;n-=5)for(let a=first;a+n<=last;a+=4){
+   let A=base[a],B=base[a+n],dx=B.x-A.x,dz=B.z-A.z,d=hypot(dx,dz);
+   if(d<n*seg*.973)continue;
+   let deviation=0;
+   for(let j=1;j<n;j+=5){
+    let v=base[a+j];
+    deviation=max(deviation,abs((v.x-A.x)*dz-(v.z-A.z)*dx)/d)
+   }
+   if(deviation>min(27,d*.043))continue;
+   let rank=d-5.7*deviation-abs(a*2+n-first-last)*seg*.12;
+   if(rank>score){score=rank;best={A,B,a,n}}
+  }
+  if(!best)continue;
+  let {A,B,a,n}=best,fade=min(.24,130/(n*seg));
+  for(let j=1;j<n;j++){
+   let p=base[a+j],t=j/n,u=ease(min(t,1-t)/fade);
+   p.x=mix(p.x,mix(A.x,B.x,t),u);p.z=mix(p.z,mix(A.z,B.z,t),u);
+   p.y=mix(p.y,mix(A.y,B.y,t)+min(n*seg*.0028,2.4)*4*t*(1-t),u)
+  }
+ }
+}
 // Survey once in road coordinates. All main-span dimensions are frozen
 // here, independently of draw distance, chunk boundaries and camera angle.
 function civilPlan(road){
@@ -101,12 +139,28 @@ function civilPlan(road){
    for(let u=0;u<=count;u++)data.piers.add(round(mix(a,b,u/count)))
   };
   if(style==='girder'||style==='frame'){
-   spaced(i,j-1,style==='frame'?47:34);continue
+   spaced(i,j-1,style==='frame'?47:34);
+   // Omit bearings above another arm of the circuit (e.g. a figure eight).
+   if(road.mod)for(let station of data.piers){
+    let upper=pt(station),span=roadEdge(upper,1);
+    for(let s=0;s<pts.length;s+=2){
+     let lower=pts[s],dist=abs(upper.s-lower.s);
+     if(dist<35||!road.point&&dist>road.len-35||lower.y>upper.y-4)continue;
+     if(hypot(upper.x-lower.x,upper.z-lower.z)<span+roadEdge(lower,1)+4){
+      data.piers.delete(station);break
+     }
+    }
+   }
+   continue
   }
   // Fit a continuous straight centre span between short approach viaducts.
   // Penalise lateral cable deflection and crests more than a short span.
-  const arch=style==='arch',susp=style==='suspension',ratio=arch?0:susp?.38:.47;
-  let longest=min(floor((j-i-1)/(1+2*ratio)),floor((arch?204:susp?416:292)/seg));
+  const arch=style==='arch',susp=style==='suspension';
+  if(susp){
+   data.profile=span[4]||'strait';data.form=suspensionProfiles[data.profile];
+  }
+  const ratio=arch?0:susp?data.form.side:.47;
+  let longest=min(floor((j-i-1)/(1+2*ratio)),floor((arch?204:susp?1650:292)/seg));
   let best=-Infinity;
   for(let m=longest;m>=min(longest,9);m-=max(1,round(longest*.06))){
    let tail=floor(ratio*m);
@@ -134,9 +188,11 @@ function civilPlan(road){
   if(!arch){
    let deckTop=-Infinity;
    for(let k=a;k<=b;k++)deckTop=max(deckTop,pt(k).y+abs(pt(k).bank)*(pt(k).w+3));
-   data.crown=deckTop+H;
+   if(susp)prepareSuspension(road,data,deckTop);
+   else data.crown=deckTop+H;
    data.anchors=[l,r];
-   for(let k of data.anchors)reach.set(floor(k/32)*32,H+max(r-l,l-a)*seg*.58+9)
+   for(let k of data.anchors)reach.set(floor(k/32)*32,susp?data.height+12:H+max(r-l,l-a)*seg*.58+9);
+   if(susp)for(let k=floor(a/32)*32;k<=b;k+=32)reach.set(k,max(reach.get(k)||0,data.crown-pt(k).y+10))
   }
  }
  return {stations,spans,portals,reach}
@@ -176,7 +232,8 @@ function bridgeBearing(g,ground,p,frame){
  }
 }
 function cableTower(g,field,p,crown,suspension){
- const stone=suspension?0xb64d3b:0xdce1db,trim=suspension?0x883928:0x6e858c;
+ if(suspension)return suspensionTower(g,field,p,crown,suspension);
+ const stone=0xdce1db,trim=0x6e858c;
  let base=[],head=[];
  for(let d of [-1,1]){
   let at=deckPoint(p,d,1.34,-2.1),top=raised(at,crown+1.83);
@@ -189,11 +246,10 @@ function cableTower(g,field,p,crown,suspension){
   base.push(at);head.push(top)
  }
  beam(g,base[0],base[1],3.2,1.8,0x849598);
- for(let t of suspension?[.47,.7,.94]:[.86]){
+ for(let t of [.86]){
   let a=blend(base[0],head[0],t),b=blend(base[1],head[1],t);
   beam(g,a,b,2.13,1.66,stone,19);beam(g,offsetY(a,-.85),offsetY(b,-.85),2.1,.16,trim,3)
  }
- if(suspension)for(let d of [0,1])beam(g,blend(base[d],head[d],.7),blend(base[1-d],head[1-d],.94),.88,.77,stone)
 }
 
 // Stays connect two fixed world points in a single stroke. A tower owns
@@ -214,26 +270,14 @@ function stayFan(g,road,D,k){
   }
  }
 }
-function suspensionPoint(road,D,k,side){
- let {a,l,r,b,crown,height}=D;
- let start=k<l?a:k>r?r:l,end=k<l?l:k>r?b:r;
- let t=(k-start)/(end-start),main=start===l;
- const endPt=i=>{
-  let v=deckPoint(road.pt(i),side,1.34,1.67);
-  return i===l||i===r?raised(v,crown):v
- };
- let A=endPt(start),B=endPt(end);
- let sag=main?min(height*.72,height-10):min(abs(B[1]-A[1])*.18,height*.22);
- let m=blend(A,B,t);
- return offsetY(m,-4*t*(1-t)*sag)
-}
 function bridgeSpan(g,road,field,k,p,q,A,D,A2,D2){
  let plan=field.civil.stations[k],style=plan?.style;
  if(!plan)return;
  const lower=style==='girder'?1.56:1.22;
  const corners=(a,l,r)=>[civilPoint(a,l,-.82),civilPoint(a,l+.82,-lower),civilPoint(a,r-.82,-lower),civilPoint(a,r,-.82)];
  let top=corners(p,A,D),end=corners(q,A2,D2);
- for(let n=0;n<3;n++)g.quad(top[n],top[n+1],end[n+1],end[n],n===1?0x414d56:0x637480,19);
+ if(style==='suspension'&&k>=plan.a&&k<plan.b)suspendedDeck(g,p,q,plan,k);
+ else for(let n=0;n<3;n++)g.quad(top[n],top[n+1],end[n+1],end[n],n===1?0x414d56:0x637480,19);
  if(k===plan.i||k===plan.j-1){
   let x=k===plan.i?p:q;
   beam(g,deckPoint(x,-1,0,-.58),deckPoint(x,1,0,-.58),.41,1.18,0x7c878d);
@@ -259,23 +303,10 @@ function bridgeSpan(g,road,field,k,p,q,A,D,A2,D2){
  }
  let susp=style==='suspension';
  if(k===l||k===r){
-  cableTower(g,field,p,plan.crown,susp);
+  cableTower(g,field,p,plan.crown,susp?plan:null);
   if(!susp)stayFan(g,road,plan,k)
  }
- if(!susp)return;
- for(let d of [-1,1]){
-  let v=suspensionPoint(road,plan,k,d);
-  if(k<b)g.tube(v,suspensionPoint(road,plan,k+1,d),.32,0xd4c9ad,3,8);
-  if(k===a||k===b){
-   let anchor=deckPoint(p,d,1.26,-1.33);
-   foundation(g,field.ground,p,anchor,3.28,5.75);
-   g.box(...deckPoint(p,d,1.48,.68),3.17,3.59,6.4,0x989e9c,19,p.h)
-  }else if(k!==l&&k!==r&&(k-a)%3===0){
-   let u=deckPoint(p,d,1.16,.43);
-   g.tube(u,v,.069,0xb0bfbe,3,5);g.box(...v,.54,.64,.54,0x655a4c,3,p.h);
-   g.box(...deckPoint(p,d,.64,.12),1.53,1.24,1.29,0x87949a,19,p.h)
-  }
- }
+ if(susp)drawSuspension(g,road,field,plan,k,p)
 }
 
 // Every section has an inside lining AND an outside landform. End rings
@@ -426,4 +457,166 @@ function tunnelLining(g,road,field,D,k,p,q){
   }
  }
  tunnelExterior(g,road,field,D,k)
+}
+
+// Main cables carry a nearly uniform deck load. The two anchor cables
+// are lightly loaded. Compute their saddles once in absolute coordinates.
+function prepareSuspension(road,D,deckTop){
+ const {a,l,r,b,form}=D,main=(r-l)*road.seg;
+ D.out=1.34;D.radius=sat(.175+.00051*main,.226,.61);
+ D.sag=main*form.sag;
+ D.height=max(20,D.sag+max(7.7,min(16,main*.016))+2.3);
+ D.crown=deckTop+D.height;D.hangers=new Set();
+ const node=(i,side)=>raised(deckPoint(road.pt(i),side,D.out),D.crown);
+ // Parallel cable planes above straight deck edges, with extra clearance for cant.
+ let extra=0;
+ for(let side of [-1,1])for(let [i,j] of [[a,l],[l,r],[r,b]]){
+  let A=node(i,side),B=node(j,side);
+  for(let k=i;k<=j;k++){
+   let p=road.pt(k),v=blend(A,B,(k-i)/(j-i));
+   let across=((v[0]-p.x)*cos(p.h)-(v[2]-p.z)*sin(p.h))*side;
+   extra=max(extra,roadEdge(p,side)+.82-across)
+  }
+ }
+ D.out+=extra;
+ for(let [u,v] of [[a,l],[l,r],[r,b]]){
+  let n=max(2,round((v-u)*road.seg/form.spacing));
+  for(let h=1;h<n;h++){
+   let i=round(mix(u,v,h/n));
+   if(min(i-u,v-i)*road.seg>5.4)D.hangers.add(i)
+  }
+ }
+}
+function suspensionPoint(road,D,k,side){
+ let {a,l,r,b,crown,sag,out}=D;
+ const i=k<l?a:k>r?r:l,j=k<l?l:k>r?b:r,t=(k-i)/(j-i);
+ function seat(station){
+  let v=deckPoint(road.pt(station),side,out,2.25);
+  return station===l||station===r?raised(v,crown):v
+ }
+ let U=seat(i),V=seat(j);
+ let drop=i===l?sag:min(abs(V[1]-U[1])*.11,(j-i)*road.seg*.046);
+ let v=offsetY(blend(U,V,t),-4*t*(1-t)*drop);
+ if(k===l||k===r)v[1]=crown;
+ return v
+}
+function suspensionTower(g,field,p,crown,D){
+ const {form:C,profile,out}=D,steel=profile==='truss',sea=profile==='strait';
+ let w=sat(D.height*.054,2.14,5.4),depth=w*1.55,legs=[],y0=p.y-2.15;
+ const origin=(x,y,z=0)=>raised(civilPoint(p,x,0,z),y);
+ for(let d of [-1,1]){
+  let X=d*(roadEdge(p,d)+out),Y=deckPoint(p,d,out,-2.1);
+  foundation(g,field.ground,p,Y,w+2,depth+2,true);
+  g.box(...Y,w+2.8,2.12,depth+3.1,0x82929a,19,p.h);
+  let top=origin(X,crown),root=origin(X,y0),H=crown-y0;
+  legs.push({root,top});let point=(t,dir,z)=>origin(X+dir*w*(.62-.18*t),mix(y0,crown,t),z*depth*(.59-.13*t));
+  // Four flush, tapered faces in the local heading of the deck.
+  let pts=t=>[point(t,-1,-1),point(t,-1,1),point(t,1,1),point(t,1,-1)];
+  let bot=pts(0),cap=pts(1);
+  for(let n=0;n<4;n++)g.quad(bot[n],bot[(n+1)%4],cap[(n+1)%4],cap[n],n%2?C.concrete:C.shade,steel?3:19);
+  for(let z of [-1,1]){
+   let toe=origin(X,y0,z*(depth*.59+.025)),head=origin(X,crown,z*(depth*.46+.025));
+   beam(g,toe,head,.095,w*.24,steel?C.trim:C.shade,3,.07);
+   for(let j=1;j<=3;j++){
+    let t=j*.25;
+    g.box(...origin(X,mix(y0,crown,t),z*(depth*(.59-.13*t)+.056)),w*(1.18-.34*t),steel?.29:.095,.12,steel?C.trim:C.shade,3,p.h)
+   }
+  }
+  for(let [y,a,h,dep,col] of [[.08,1.08,.84,1.16,C.concrete],[.69,.94,.51,1.07,C.trim],[1.14,.83,.51,.86,C.trim],[1.54,.56,.37,.61,C.shade]]){
+   g.box(...offsetY(top,y),a*w,h,dep*depth,col,3,p.h)
+  }
+  for(let z of [-1,1]){
+   g.box(...origin(X,crown+.32,z*depth*.55),w*.5,1.03,depth*.34,C.band,3,p.h);
+   g.box(...origin(X,crown+1.9,z*depth*.28),.35,.34,.34,0xff3b24,4,p.h)
+  }
+  g.tube(offsetY(top,1.58),offsetY(top,3.51),.084,C.band,3,5);
+  g.box(...offsetY(top,3.56),.27,.34,.27,0xfc311b,4,p.h);
+  g.box(...origin(X,y0+1.38),1.53*w,2.08,depth*1.36,0x83929b,19,p.h)
+ }
+ let left=legs[0],right=legs[1],at=(leg,t)=>blend(leg.root,leg.top,t);
+ beam(g,left.root,right.root,depth+.65,2.16,0x82929a);
+ let levels=steel?[.57,.75,.93]:sea?[.61,.93]:[.54,.735,.925];
+ for(let [i,t] of levels.entries()){
+  let A=at(left,t),B=at(right,t),h=steel?.68:min(w*.69,2.6),depth2=depth*.72;
+  beam(g,A,B,depth2,h,C.concrete,steel?3:19);
+  beam(g,offsetY(A,-h*.5),offsetY(B,-h*.5),depth2+.05,.15,C.trim,3);
+  if(i===0)beam(g,offsetY(blend(A,B,.27),-h*.5-.08),offsetY(blend(A,B,.73),-h*.5-.08),.38,.095,C.light,4);
+  if(steel&&i>0){
+   beam(g,at(left,levels[i-1]),B,.52,.49,C.concrete,3);
+   beam(g,at(right,levels[i-1]),A,.52,.49,C.concrete,3)
+  }
+  if(!steel)for(let t of [.16,.84]){
+   let v=blend(A,B,t);
+   beam(g,v,offsetY(t<.5?A:B,-h*.96),depth2*.88,h*.53,C.concrete,19)
+  }
+ }
+}
+
+function suspendedDeck(g,p,q,D,k){
+ const {form:C,profile}=D,depth=profile==='truss'?2.6:1.92;
+ // Twin streamlined boxes share cross-girders beneath the road slab.
+ for(let side of [-1,1]){
+  const cut=a=>{
+   let edge=roadEdge(a,side),half=profile==='strait'?.42:0;
+   return [[half,-.52],[half?half+.62:0,-depth],[edge-.84,-depth],[edge+1.38,-.37],[edge+1.38,-.03]].map(([x,y])=>civilPoint(a,side*x,y))
+  };
+  let A=cut(p),B=cut(q);
+  for(let j=profile==='strait'?0:1;j<4;j++)g.quad(A[j],B[j],B[j+1],A[j+1],j===3?C.trim:j<2?0x3e4e5d:C.steel,3);
+  if(k===D.a||k===D.b-1){
+   let cap=k===D.a?A:B;
+   g.quad(cap[0],cap[1],cap[2],cap[3],C.steel,3)
+  }
+  if(profile==='truss'){
+   let u=deckPoint(p,side,.41,-.45),v=deckPoint(q,side,.41,-.45);
+   beam(g,k%2?u:offsetY(u,-2.12),k%2?offsetY(v,-2.12):v,.21,.21,C.trim,3);
+   beam(g,offsetY(u,-2.12),offsetY(v,-2.12),.3,.27,C.steel,3)
+  }
+  if(k%4===0)g.box(...deckPoint(p,side,.05,.68),.15,.11,.84,C.light,4,p.h)
+ }
+ if(D.hangers.has(k)||k===D.l||k===D.r)beam(g,deckPoint(p,-1,.77,-1.36),deckPoint(p,1,.77,-1.36),.67,.67,C.steel,3)
+}
+function drawSuspension(g,road,field,D,k,p){
+ const {a,b,l,r,form:C,radius:R}=D;
+ for(let d of [-1,1]){
+  let point=i=>suspensionPoint(road,D,i,d),v=point(k);
+  // Shared rings at both ends of each segment prevent pinholes across chunks.
+  if(k<b){
+   const sides=8,ring=i=>{
+    let v=point(i),t=unit(sub(point(min(i+1,b)),point(max(i-1,a))));
+    let x=unit(cross(t,[0,1,0])),y=cross(x,t),out=[];
+    for(let j=0;j<sides;j++){
+     let angle=TAU*j/sides;
+     out.push(add(v,add(times(x,R*cos(angle)),times(y,R*sin(angle)))))
+    }
+    return out
+   };
+   let L=ring(k),U=ring(k+1);
+   for(let i=0;i<sides;i++){let z=(i+1)%sides;g.quad(L[i],U[i],U[z],L[z],C.cable,3)}
+  }
+  if(k===a||k===b){
+   let seat=raised(v,p.y-1.28),to=k===a?1:-1;
+   foundation(g,field.ground,p,seat,3.85,7.45);
+   g.box(...offsetY(seat,1.47),3.28,3.74,7.72,0x8b9294,19,p.h);
+   let end=point(k+to),dir=unit(sub(end,v));
+   beam(g,offsetY(seat,1.2),add(v,times(dir,2.32)),2.28,1.86,C.shade,19);
+   g.tube(v,add(v,times(dir,min(3.14,hypot(...sub(end,v))))),R*2.12,C.band,3,9,R*1.32)
+  }else if(D.hangers.has(k)){
+   let dir=unit(sub(point(k+1),point(k-1))),along=t=>add(v,times(dir,t));
+   let foot=deckPoint(p,d,.72,.2),base=raised(v,foot[1]);
+   // The outrigger meets the vertical suspender even on a banked bridge.
+   beam(g,offsetY(foot,-.36),offsetY(base,-.36),.69,.54,C.steel,3);
+   g.box(...base,.68,.66,1.12,C.band,3,p.h);
+   g.tube(along(-.44),along(.44),R*1.27,C.band,3,8);
+   for(let z of [-1,1]){
+    let offset=[sin(p.h)*z*.225,0,cos(p.h)*z*.225],from=add(base,offset),to=add(v,offset);
+    g.tube(from,to,.046+R*.069,0xdde1df,3,5);
+    g.tube(from,offsetY(from,.99),.126,C.shade,3,5,.089);
+    g.tube(to,offsetY(to,-.47),.113,C.band,3,5,.099)
+   }
+  }
+  if(k===l||k===r){
+   let seam=deckPoint(p,d,0,.014),mid=civilPoint(p,0,.014);
+   beam(g,seam,mid,.24,.019,0x222b31,3)
+  }
+ }
 }

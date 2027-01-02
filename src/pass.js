@@ -84,6 +84,7 @@ function roadAhead(road,b){
 const raceTabs=k=>tabs(['单场比赛','自由练习','锦标赛',L('跑山计时','Mountain run'),L('耐力赛','Endurance'),L('直线竞速','Drag')],k,'mode');
 const shortDist=n=>opts.unit?round(n*3.28084)+' ft':round(n)+' m';
 function elevation(road){
+ let datum=road.mod?.venue?road.altitude:0;
  let pts=road.line,lo=Infinity,hi=-Infinity,up=0,down=0,plan=0;
  for(let i=0;i<pts.length;i++){let p=pts[i];lo=min(lo,p.y);hi=max(hi,p.y);
   if(i){let diff=p.y-pts[i-1].y;up+=max(0,diff);down+=max(0,-diff);plan+=hypot(p.x-pts[i-1].x,p.z-pts[i-1].z)}
@@ -96,7 +97,7 @@ function elevation(road){
  ${[22,50,78,106].map(v=>'<path d="M10 '+v+'H570" stroke="#889fbe45" stroke-dasharray="3 4"/>').join('')}
  <polygon points="12,111 ${path} 568,111" fill="url(#fillRise)"/><polyline points="${path}" fill="none" stroke="#ff8849" stroke-width="3"/>
  ${road.turns.filter(t=>t.pin||t.k>.018).map(c=>'<circle cx="'+x(c.apex)+'" cy="'+y(road.sample(c.apex).y)+'" r="5" fill="#ffe1be" stroke="#111f2c" stroke-width="2"/>').join('')}</svg>
- <div class="spread"><small>${shortDist(pts[0].y)}</small><small>${L('最高点','Peak')} ${shortDist(hi)}</small><small>${shortDist(pts.at(-1).y)}</small></div></div>`
+ <div class="spread"><small>${shortDist(datum+pts[0].y)}</small><small>${L('最高点','Peak')} ${shortDist(datum+hi)}</small><small>${shortDist(datum+pts.at(-1).y)}</small></div></div>`
 }
 function passPage(){
  const ids=Object.keys(passes).map(Number),id=save.hill,root=roads[id],c=car(),r=sectorRoad(root,save.stage);

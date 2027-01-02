@@ -208,6 +208,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   if(strip===true){offset=0;y=0}
   p.x0=p.x;p.z0=p.z;p.x+=cos(p.h)*offset;p.z-=sin(p.h)*offset;p.y=y
  }
+ if(!mod&&strip!==true)alignSuspension(base,spans,seg);
  // Round off joins, integrate world metres and scale uniformly (including grades).
  let cum=0;
  for(let i=0;i<N;i++){

@@ -120,6 +120,7 @@ function plant(id){
  return g
 }
 function groundField(road){
+ const venue=road.mod?.venue;
  const id=terrainId(road.id),cells=new Map,rows=new Map,key=(x,z)=>x*100003+z,step=11;
  // Conservative vertical upper bound for all four vertices of any cell that
  // touches a road. Every shoulder is covered, including merge tapers.
@@ -186,6 +187,9 @@ function groundField(road){
     let slope=max(abs(a[1]-b[1]),abs(b[1]-c[1]),abs(c[1]-d[1]),abs(d[1]-a[1]));
     let steep=slope>7,water=id==2&&max(a[1],b[1],c[1],d[1])<=floorY+.01||p?.zone=='B'&&[5,7,8].includes(id)&&slope<5;
     let m = water&&id!=8?11:steep?23:12,col=water?(id==8?0xa6bfcf:id==2?0x167b9e:0x285562):steep?(road.mod?.rock??rock):road.mod?.ground??(groundPalette[id]?.[p?.kind]||gt);
+    if(venue&&p&&p.y+road.altitude>venue.treeLine){
+     m=23;col=p.y+road.altitude>venue.treeLine+375?0x998c83:0x897d66
+    }
     g.tri(a,b,c,col,m);g.tri(a,c,d,col,m)
    }
    prev=row
@@ -204,7 +208,7 @@ function groundField(road){
   let X=floor(x/step),Z=floor(z/step),u=x/step-X,v=z/step-Z;
   return height(X,Z)*(1-max(u,v))+height(X+1,Z+1)*min(u,v)+(u>v?height(X+1,Z):height(X,Z+1))*abs(u-v)
  }
- return {tile,clear,ground,civil:civilPlan(road),plan:wayPlan(road),...reserveSites(road.root||road,clear,ground)}
+ return {tile,clear,ground,trackEnd:road.len,civil:civilPlan(road),plan:wayPlan(road),...reserveSites(road.root||road,clear,ground)}
 }
 function sector(road,start,end,field){
  let env=road.mod?.environment,id=terrainId(road.id),g=new Geo(),ins=[],len=road.seg,city=id==1||id==5,arid=id==4||id==6||id==9;
@@ -222,6 +226,7 @@ function sector(road,start,end,field){
    if(a==p){if(side==1)D+=delta;else A+=delta}
    else if(side==1)D2+=delta;else A2+=delta
   }
+  let venue=road.mod?.venue,course=venue&&venue.kind!=='climb',aboveTrees=venue&&p.y+road.altitude>venue.treeLine;
   let ap=p.R-p.L,aq=q.R-q.L;
   if(!alt){if(p.alt&&!q.alt)ap=p.f.side*p.f.extra;if(q.alt&&!p.alt)aq=q.f.side*q.f.extra}
   // Reserve a solid edge beside the hatched nose. A negative lane count
@@ -251,7 +256,8 @@ function sector(road,start,end,field){
    g.label(P(-ww,7.35,p,-.44),P(ww,7.35,p,-.44),P(ww,5.87,p,-.44),P(-ww,5.87,p,-.44),7);
    if(gateWidth>6)for(let d of [-1,1])for(let k=0;k<3;k++)B(d*(4.93+k*.6),6.62,-.46,.34,1.04,.05,0xff591a,4)
   }
- if(!road.mod&&!road.root&&!road.strip&&!id&&j>road.pts.length-17&&j%3==0)for(let d of [-1,1]){
+ if(!alt&&course)competitionSurface(g,road,p,q,j,venue,P,B,belt);
+  if(!road.mod&&!road.root&&!road.strip&&!id&&j>road.pts.length-17&&j%3==0)for(let d of [-1,1]){
    B(d*2.55,.018,.7,2.55,.008,.135,0xffffff);B(d*2.55-1.22,.018,.35,.105,.008,.74,0xffffff);B(d*2.55+1.22,.018,.35,.105,.008,.74,0xffffff)
   }
   if(road.strip&&s<road.finish&&j%10==1)for(let side of [-1,1]){
@@ -288,7 +294,9 @@ function sector(road,start,end,field){
     }
    }else{
     belt(x,-.025,x+side*.14,-19,gt,12,x2,x2+side*.14);
-    if(id==0){
+    if(course){
+     trackBoundary(venue,x,x2,belt,B,side,j,p,field)
+    }else if(id==0){
      belt(x,-.05,x,.72,col,19,x2,x2);belt(x,.72,x+side*.3,.72,0xe9ebe5,0,x2,x2+side*.3);
     }else{
      belt(x,-.04,x,.17,0x6d7174,19,x2,x2);
@@ -314,7 +322,8 @@ function sector(road,start,end,field){
     B(x+side*.28,4.99,0,.56,.21,.52,0xc4fff4,4)
    }
    chevron(road,field.plan,p,j,side,x,g,P);
-   if(!field.civil.stations[j]?.anchors.some(a=>abs(j-a)<3)&&j%11==0&&(city||bridge||id==0||id==9||id==2)&&j>0&&!median&&!field.plan.at.has(j)&&!field.plan.at.has(j+1)&&!field.plan.at.has(j-1)){
+   if(!venue&&!field.civil.stations[j]?.anchors.some(a=>abs(j-a)<3)&&
+      !(field.civil.stations[j]?.style==='suspension'&&j>=field.civil.stations[j].a-2&&j<=field.civil.stations[j].b+2)&&j%11==0&&(city||bridge||id==0||id==9||id==2)&&j>0&&!median&&!field.plan.at.has(j)&&!field.plan.at.has(j+1)&&!field.plan.at.has(j-1)){
     B(x+side*.38,3.56,0,.137,7.26,.137,0x515c65,3);
     g.tube(P(x+side*.38,6.85),P(x-side*.88,7.8),.074,0x647680,3,5);
     B(x-side*1.62,7.82,0,1.64,.144,.32,0x4a545d);
@@ -324,10 +333,16 @@ function sector(road,start,end,field){
    const safe=(x,r)=>{let a=P(x);return field.clear(a[0],a[2],r)&&field.free(a[0],a[2],r)};
    let baseY=x=>{let a=P(x);return field.ground(a[0],a[2])-a[1]};
    let scenery={road,p,q,j,id,h,g,P,B,x,x2,field,side,rock,gt,city,arid,bridge,belt,safe,baseY,kind};
-   let cliff=slopeDetails(scenery);if(!cliff)vergeDetail(scenery);landmark(scenery);
+   if(course&&venue.pitSide&&!bridge&&(s<166||s>road.len-125)&&abs(p.k)<.0042){
+    pitLaneFront(scenery,venue);continue
+   }
+   let cliff=!course&&slopeDetails(scenery);
+   if(!cliff&&!aboveTrees)vergeDetail(scenery);
+   if(aboveTrees&&!bridge){alpineSurface(scenery,venue);continue}
+   if(!venue)landmark(scenery);
    if(zone=='B'&&id!=1&&id!=5)continue;
    let town=townKinds.has(kind)&&abs(p.k)<.0072&&sin(s*.019+id*.75+side*.89)>-.35;
-   if(id==0&&(s<207||s>road.len-132)){
+   if(!venue&&id==0&&(s<207||s>road.len-132)){
     if(j%4==0&&side==1){
      paddockTrim(scenery);B(23,1,0,14,8.1,13.62,0xb8c6cb,19);B(15.89,2.1,0,.34,2.9,12.1,0x1c2733,22);
      B(23,6,0,16,2.61,13.71,0x32516a,2);B(15.06,5.5,0,.21,3.9,.37,0x182028);B(22,7.52,0,17,.49,13.78,0xe1e4e9);
@@ -364,10 +379,10 @@ function sector(road,start,end,field){
     for(let k=0;k<floor(count+rng());k++){
      let x=side*(w+(cliff?15:6)+rng()*(dry?23:54)),size=(.47+rng()*1.21)*(dry?.43:kind=='tea'?.69:dense?1.14:1);
      if(!safe(x,3.75*size)||road.pt(j-6).zone=='T'||road.pt(j+6).zone=='T')continue;
-     if(env?.trees!=='none'&&(!env||env.density>=1||rng()<env.density))ins.push(...P(x,baseY(x)-.15),size)
+     if(env?.trees!=='none'&&(!env||env.density>=1||rng()<env.density)&&(!venue||rng()>ease((p.y+road.altitude-venue.treeLine+130)/130)))ins.push(...P(x,baseY(x)-.15),size)
     }
    }
-   if(!cliff&&side==1&&id!=0&&id!=5&&id!=1&&j%12==2&&!p.f&&!p.apron&&abs(p.k)<.005){
+   if(!venue&&!cliff&&side==1&&id!=0&&id!=5&&id!=1&&j%12==2&&!p.f&&!p.apron&&abs(p.k)<.005){
     let x=w+(p.margin??verge)-verge+4.45;
     if(!safe(x,.62))continue;
     B(x,1.5,0,.214,13.66,.214,0x796753,19);B(x,7.78,0,2.71,.15,.15,0x5d4e3d);

@@ -411,3 +411,15 @@ dialog.padEditor{width:min(668px,94vw);max-height:94dvh;padding:1.4rem 1.6rem}
 .radioList i{color:#f79b63;font-weight:900}
 .radioList small{font-size:.74em;letter-spacing:0;text-align:right}
 .radioList button.active i,.radioList button.active small{color:inherit}
+
+.officialMap{display:grid;position:relative;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1.1rem;overflow:hidden;padding:1.3rem 1.5rem;background:linear-gradient(110deg,#162438,#193544 68%,#122231);border:1px solid #437586;border-radius:.6rem}
+.officialMap .eyebrow,.officialMap .modRow.chosen{color:#72e7d4}
+.officialMap h3{margin:.36rem 0;font-size:1.48rem}.officialMap h3 small{display:inline;color:#ffad70}
+.officialMap small{display:block;margin-top:.3em}.officialMap .stack{min-width:11.5rem;gap:.52em}
+.officialMap .mapCredit,.modRow .mapCredit{font-size:.71em;line-height:1.34;color:#aabfce;overflow-wrap:anywhere}
+.officialMap .worldOutline{position:absolute;pointer-events:none;inset:-8% 14% -6% 51%;opacity:.17;transform:rotate(-17deg)}
+.officialMap .officialInfo,.officialMap .stack{position:relative}
+@media(max-width:720px){.officialMap{grid-template-columns:1fr;padding:1rem;gap:.68rem}.officialMap .stack{display:flex;flex-direction:row;flex-wrap:wrap}.officialMap .modRow{width:auto}.officialMap .worldOutline{inset:0 0 0 44%}}
+
+.sectorKey{display:flex;flex-wrap:wrap;gap:.45rem 1rem;font-variant-numeric:tabular-nums;color:#c5d1dc;font-size:.86em;padding:.54em 0}
+.sectorKey span{white-space:nowrap}.sectorKey b{color:var(--ink);font-style:italic}
