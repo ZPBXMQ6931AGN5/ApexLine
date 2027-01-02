@@ -126,8 +126,14 @@ function groundField(road){
  // touches a road. Every shoulder is covered, including merge tapers.
  let floorY=min(...road.pts.map(p=>p.y))-(id==2?5:26);
  let coarse=new Map; // Broad rolling hills fill the distance behind the roadside cuts.
- for(let j=0;j<road.pts.length;j+=9){
-  let p=road.pt(j),X=round(p.x/66),Z=round(p.z/66);
+ let start=road.point?-ceil(road.extensions.before/road.seg):0,end=road.pts.length+(road.point?ceil(road.extensions.after/road.seg):0);
+ function station(j){
+  if(j>=0&&j<road.pts.length)return road.pt(j);
+  let s=sat(j*road.seg,-road.extensions.before,road.len+road.extensions.after);
+  return {...road.sample(s),s:sat(s,0,road.len)}
+ }
+ for(let j=start;j<end;j+=9){
+  let p=station(j),X=round(p.x/66),Z=round(p.z/66);
   for(let i=X-6;i<=X+6;i++)for(let k=Z-6;k<=Z+6;k++){
    let d=(p.x-66*i)**2+(p.z-66*k)**2;
    let K=key(i,k),cell=coarse.get(K);
@@ -144,8 +150,8 @@ function groundField(road){
   return mix(mix(h(i,j),h(i+1,j),s),mix(h(i,j+1),h(i+1,j+1),s),t)-(passes[id]?28:12)+sin(X*.17+Z*.24)*peak*.68+cos(X*.12-Z*.19)*peak
  }
  // Excavate the start grid and runout as well as the timed route.
- for(let j=road.point?-24:0;j<road.pts.length+(road.point?17:0);j++){
-  let s=j*road.seg,p=j<0||j>=road.pts.length?{...road.sample(s),s:sat(s,0,road.len)}:road.pt(j);for(let a of p.alt?[p,p.alt]:[p]){
+ for(let j=start;j<end;j++){
+  let p=station(j);for(let a of p.alt?[p,p.alt]:[p]){
    let u=round(a.x/step),v=round(a.z/step),gx=floor(a.x/36),gz=floor(a.z/36),k=key(gx,gz);
    if(!rows.has(k))rows.set(k,[]);rows.get(k).push(a);
    let rad=j%3?(road.mod?.buffer?5:3):9,edge=a.w+(a.margin??verge)+max(a.L,a.R);
@@ -418,6 +424,7 @@ function buildWorld(road){
   for(let j=i;j<end;j++){
    let p=road.pt(j);if(p.alt)r=max(r,hypot(p.alt.x-p.x,p.alt.z-p.z))
   }
+  if(road.point)r=max(r,i===0?road.extensions.before:0,end>=road.pts.length-1?road.extensions.after:0);
   chunks.push({i,end,mid,r:max(r,road.pts.slice(i,end).some(p=>p.zone==='T')?54:0,field.civil.reach.get(i)||0)})
  }
  world={road,chunks,field,cache:new Map,tiles:new Map}
@@ -633,22 +640,39 @@ function drawGhost(r,O){
 
 // Tangent extensions carry the grid and stopping area. A linked stage has
 // an open exit, while the last finish is capped with a striped barricade.
+// Build the approach and deceleration lanes outside the measured route. Use
+// the same shader coordinates, bank, shoulders and collision edge as the race.
 function roadEnd(g,road,finish){
- let s=finish?road.len:0,dir=finish?1:-1,p=road.sample(s),w=p.w+p.margin;
- let z=s+dir*(finish?52:78);
- let A=(x,at,y=0)=>road.pos(at,x,y);
- const a=min(s,z),b=max(s,z);
- g.quad(A(-w,a),A(w,a),A(w,b),A(-w,b),road.mod.environment.pavement??0x4f5154,6);
- for(let d of [-1,1]){
-  let x=w*d;
-  g.quad(A(x,a),A(x,a,.66),A(x,b,.66),A(x,b),0xadb1b2,19);
-  if(road.mod.lines){
-   let u=p.w*d;g.quad(A(u-.067,a,.02),A(u+.067,a,.02),A(u+.067,b,.02),A(u-.067,b,.02),0xe4e3da)
+ let s=finish?road.len:0,dir=finish?1:-1,p=road.pt(finish?road.pts.length-1:0);
+ let extent=finish?road.extensions.after:road.extensions.before,z=s+dir*extent;
+ let w=p.w+p.margin,count=ceil(extent/road.seg),mod=road.mod;
+ const a=min(s,z),b=max(s,z),sideWall=mod.venue?.kind!=='climb'&&mod.venue;
+ const A=(x,at,y=0)=>road.pos(at,x,y);
+ let material=(p.skin?29+p.skin:5)+64*(p.stripe||0);
+ for(let j=0;j<count;j++){
+  const lo=mix(a,b,j/count),hi=mix(a,b,(j+1)/count),P=road.sample(lo),Q=road.sample(hi);
+  const c=(x,y=0)=>civilPoint(P,x,y),d=(x,y=0)=>civilPoint(Q,x,y);
+  let corners=[c(-w),c(w),d(w),d(-w)],n=unit(cross(sub(corners[3],corners[0]),sub(corners[1],corners[0])));
+  for(let i of [0,1,2,0,2,3])
+   g.vert(corners[i],n,[p.w,p.lanes,0],material,[i===1||i===2?w:-w,i>1?hi:lo]);
+  for(let side of [-1,1]){
+   let x=side*w,u=side*(p.w+mod.shoulder);
+   if(mod.buffer)g.quad(c(u,.018),c(x,.018),d(x,.018),d(u,.018),mod.environment.runoff??0xa08968,19);
+   g.quad(c(x),c(x,-20),d(x,-20),d(x),0x746d57,12);
+   g.quad(c(x,-.04),c(x,.17),d(x,.17),d(x,-.04),0x6d7174,19);
+   g.quad(c(x,sideWall?.12:.43),c(x,.74),d(x,.74),d(x,sideWall?.12:.43),0x87949a,3);
+   g.quad(c(x,.74),c(x+side*.17,.74),d(x+side*.17,.74),d(x,.74),0xbdc9cf,3);
+   g.box(...c(x+side*.09,.34),.14,1,.14,0x667079,3,p.h);
+   if(j%4===0)g.box(...c(x+side*.09,.84),.16,.11,.15,0xffc25c,4,p.h)
   }
  }
- if(!finish||road.mod.next==null)for(let i=0;i<ceil(w*2);i++){
-  let x=i-w+.5;
-  g.box(...A(x,z,.57),1.02,1.14,.51,i%2?0xf04414:0xf1ebdb,0,p.h);
-  g.box(...A(x,z,1.19),.23,.15,.22,0xff9d24,4,p.h)
+ if(finish&&mod.next!=null)return;
+ // A closed works barrier and amber markers belong only at a true dead end.
+ const panels=ceil(w*2/1.4),step=2*w/panels;
+ for(let i=0;i<panels;i++){
+  let x=(i+.5)*step-w;
+  g.box(...A(x,z,.54),step+.016,1.08,.52,i%2?0xe34922:0xf1ebdb,0,p.h);
+  g.box(...A(x,z,.81),step+.02,.146,.54,i%2?0xffe9bb:0xe24621,0,p.h);
+  if(!(i%2))g.box(...A(x,z,1.18),.2,.21,.22,0xff9d24,4,p.h)
  }
 }

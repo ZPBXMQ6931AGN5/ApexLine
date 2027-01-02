@@ -418,8 +418,9 @@ function roadFurniture(road,plan,p,j,alt,g,P,A,D){
  if(p.zone=='T'){
   let face=plan.portals.get(j);
   if(face){
-   high(0,8.38,-2.14,6.84,1.71,face);
-   deck(0,8.38,-2.03,7.01,1.82,.18,0x4c5056)
+   const y=tunnelRoof(p)-p.y+1.57;
+   high(0,y,-2.14,6.84,1.71,face);
+   deck(0,y,-2.03,7.01,1.82,.18,0x4c5056)
   }
   if(t)mount(D-.19,2.54,1.52,1.52,t.f,.91);
   else if(j%28==0){

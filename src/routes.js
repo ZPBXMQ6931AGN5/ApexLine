@@ -54,7 +54,16 @@ function routeProfile(rows,key,len,lo,hi,loop=false){
  if(rows[0][0]||last!==len||loop&&rows[0][1]!==rows.at(-1)[1])modIssue(key+' · endpoints');
  return rows
 }
+// Extra road outside the timing gates. The grid needs space for eight cars.
+function routeExtensions(t){
+ const e=modObject(t.extensions===undefined?{}:t.extensions,'extensions');
+ modKeys(e,'before after');
+ const read=(k,base,lo)=>e[k]===undefined?base:modNum(e[k],'extensions.'+k,lo,600);
+ return {before:read('before',110,78),after:read('after',190,24)}
+}
 function stageOptions(t,len,point){
+ if(!point&&t.extensions!==undefined)modIssue('extensions · point only');
+ const extensions=point?routeExtensions(t):null;
  let timing=modEnum(t.timing??'elapsed','timing',point?['elapsed','sectors']:['elapsed','sectors','flying']);
  let splits=modArray(t.splits??(timing==='sectors'?[len/3,2*len/3]:[]),'splits',0,64);
  splits.forEach((s,i)=>modNum(s,'split',(splits[i-1]??0)+1,len-1));
@@ -71,7 +80,7 @@ function stageOptions(t,len,point){
  const bank=t.bank?routeProfile(t.bank,'bank',len,-17,17,!point):null;
  const shoulder=modNum(t.shoulder??verge,'shoulder',0,4),buffer=modNum(t.buffer??0,'buffer',0,12);
  if(t.forks?.length&&(buffer||shoulder!=verge))modIssue('custom margin · split at forks');
- return {point,timing,next,splits,widths,bank,environment,shoulder,buffer,lines:modEnum(t.lines??true,'lines',[true,false])}
+ return {point,extensions,timing,next,splits,widths,bank,environment,shoulder,buffer,lines:modEnum(t.lines??true,'lines',[true,false])}
 }
 function connectStages(list){
  let byCode=new Map(list.map(m=>[m.num.toString(16).toUpperCase(),m]));
@@ -99,6 +108,7 @@ function expandRoutes(rows){
    let code=[...'0123456789ABCDEF'].find(c=>!used.has(c));
    if(!code)modIssue('long route · out of slots');codes.push(code);used.add(code)
   }
+  const ext=routeExtensions(t);
   let total=0,prev;
   let path=modArray(t.points,'points',2).map(node=>{
    let [x,z]=modArray(node,'point',2,2);
@@ -116,6 +126,7 @@ function expandRoutes(rows){
     return [[0,...sample(a)],...rows.filter(p=>p[0]>a&&p[0]<b).map(([s,...v])=>[s-a,...v]),[b-a,...sample(b)]]
    };
    let stage={...t,name:t.name.slice(0,34)+' '+(i+1)+'/'+n,length:b-a,code:codes[i],next:codes[i+1]??t.next,unlock:i?0:t.unlock};
+   stage.extensions={before:i===0?ext.before:110,after:i===n-1?ext.after:190};
    let route=cut(path,2),[,x,z]=route[0];stage.points=route.map(([,u,v])=>[u-x,v-z]);
    if(t.height){
     let rows=cut(t.height),y0=rows[0][1];
@@ -160,7 +171,7 @@ function continueRoute(r){
  // survive a stage boundary. Start a fresh local metre axis for this mesh.
  for(let [i,b] of r.field.entries()){
   let s=b.finished?b.s-r.road.finish+max(0,r.time-b.done)*b.v:b.s-r.road.finish;
-  if(i)s=sat(s,-72,next.road.finish*.8);
+  if(i)s=sat(s,3-next.road.extensions.before,next.road.finish*.8);
   let w=next.road.sample(s).w;
   b.s=b.prevS=s;b.x=b.prevX=sat(b.x,-w+.99,w-.99);
   b.prevH=b.h;b.branch=0;b.lap=0;b.cp=1;b.finished=false;b.done=Infinity;

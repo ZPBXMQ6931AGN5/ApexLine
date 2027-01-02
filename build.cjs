@@ -18,11 +18,12 @@ const html = read('index.html')
   .replace('/*CSS*/', () => read('style.css'))
   .replace('/*GAME*/', () => js)
   .replace('BUILD_REPORT', () => read('report.txt'))
+  .replace('WORLD_CIRCUITS', () => fs.readFileSync(path.join(__dirname, 'mods', 'WorldCircuits.map'),'utf8').replaceAll('\r\n','\n').replaceAll('<','\\u003c'))
   .replace('AUDIO_DATA', () => fs.readFileSync(source('audio/loop.mp3')).toString('base64'));
 
 assert(html.includes('LICENSE | APEX LINE ' + version));
 assert(html.includes('WebGL2'));
-assert(!/BUILD_REPORT|AUDIO_DATA|\/\*GAME\*\/|\/\*CSS\*\//.test(html));
+assert(!/BUILD_REPORT|WORLD_CIRCUITS|AUDIO_DATA|\/\*GAME\*\/|\/\*CSS\*\//.test(html));
 assert(!/(?:https?:\/\/|fetch\(|XMLHttpRequest|import\(|sourceMappingURL|serviceWorker|<script[^>]* src=|\burl\s*\((?!#fillRise\)))/i.test(html));
 new Function(html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>')));
 const dist = path.join(__dirname, 'dist');

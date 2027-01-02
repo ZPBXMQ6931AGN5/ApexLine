@@ -1,5 +1,12 @@
-APEX LINE 1.8.1.
+APEX LINE 1.8.2.
 
 Original game code, procedural models, shaders, generated audio and UI for this project.
 
 Personal offline play and modification permitted. System fonts only. No external runtime libraries or third-party models.
+
+The World Circuits map database (mods/WorldCircuits.map and its embedded copy in game.html) contains public geographic data adapted by APEX LINE, © OpenStreetMap contributors. The database is available under the Open Database License 1.0. The game's personal-use restriction does not apply to the map database.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Pikes Peak elevation samples include public-domain USGS 3DEP data.
+See WorldCircuits.md for sources, modifications and credits.

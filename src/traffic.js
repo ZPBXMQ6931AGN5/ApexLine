@@ -76,7 +76,7 @@ function moveTraffic(r){
    if(r.time-b.outAt>24&&abs(roadGap(r.me.s,b.s,road.point?0:road.len))>80)b.removed=true;
    continue
   }
-  if(road.point&&(b.s< -72||b.s>road.len+30)){b.removed=true;continue}
+  if(road.point&&(b.s<6-road.extensions.before||b.s>road.len+road.extensions.after-6)){b.removed=true;continue}
   let i=round((road.point?b.s:wrap(b.s,road.len))/road.seg),p=road.pt(i);
   if(r.tick===1||(r.tick+b.seq)%9===0)trafficControl(r,b,p,i);
   // Simulate nearby road users and damaged vehicles with the same engine as racers.

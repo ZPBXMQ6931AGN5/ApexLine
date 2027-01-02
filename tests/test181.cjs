@@ -21,7 +21,7 @@ test('1.8.1 / bridge survey, tower seats, clear spans, tunnel headroom',()=>{
    for(let i of d.anchors){
     let p=r.pt(i),base=[],tips=[],boxes=[];
     let capture={box(...args){boxes.push(args)},quad(){},tube(v,w,radius){if(radius===.095){base.push(v);tips.push(w)}}};
-    cableTower(capture,f,p,d.crown,d.style==='suspension'?d:null);
+    cableTower(capture,f,p,d.crown,d);
     for(let side of [-1,1]){
      let [x,y,z]=deckPoint(p,side,d.out??1.34,-2.1);
      assert(boxes.some(([a,b,c,w,h])=>a===x&&c===z&&abs(b+h/2-y)<.001&&b-h/2<f.ground(x,z)-2));
@@ -31,9 +31,13 @@ test('1.8.1 / bridge survey, tower seats, clear spans, tunnel headroom',()=>{
      stayFan(capture,r,d,i);
      assert(base.length>=8);
      for(let j=0;j<base.length;j++){
-      let side=j%2?1:-1,v=deckPoint(p,side,1.34),tip=tips[j];
-      assert(v[0]===tip[0]&&v[2]===tip[2]&&tip[1]<=d.crown&&tip[1]>base[j][1]);
-      assert(r.pts.slice(d.a,d.b+1).some(a=>hypot(...sub(deckPoint(a,side,1.03,.79),base[j]))<.001))
+      let side=j%2?1:-1,tip=tips[j],v=staySocket(p,d,side,tip[1]);
+      assert(hypot(...sub(v,tip))<1e-6&&tip[1]<=d.crown&&tip[1]>base[j][1]);
+      assert(r.pts.slice(d.a,d.b+1).some(a=>{
+       let [x,y,z]=sub(base[j],[a.x,a.y,a.z]);
+       let off=side*(x*cos(a.h)-z*sin(a.h))-roadEdge(a,side);
+       return off>=1.029&&off<=6.001&&hypot(...sub(deckPoint(a,side,off,.79),base[j]))<.001
+      }))
      }
     }
    }

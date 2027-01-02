@@ -1,6 +1,13 @@
 // Structure styles remain separate from the B / T / V road classes used by
 // weather, navigation, collision limits and the recording format.
 const bridgeKinds=['girder','arch','frame','stayed','suspension'];
+// Each cable-stayed bridge uses one tower section and one anchor schedule.
+const stayedProfiles={
+ portal:   {stone:0xdce1db,trim:0x547788,cable:0xf7f4de,band:0xe08045,spread:.69,step:11},
+ aFrame:   {stone:0xe6dcbb,trim:0x9d4432,cable:0xee7945,band:0xf8ce88,spread:.45,step:13},
+ invertedY:{stone:0xcadbe1,trim:0x255c75,cable:0xc3eafa,band:0x62c1d8,spread:.31,step:10}
+};
+const stayedByRoute={1:'portal',2:'invertedY',4:'aFrame',5:'invertedY',7:'aFrame',8:'portal',10:'invertedY',11:'portal',13:'aFrame',14:'aFrame',15:'invertedY'};
 const suspensionProfiles={
  // Light reinforced concrete portals above an aerodynamic twin box.
  strait:{concrete:0xe5e4d9,shade:0xa2b4bb,trim:0x317696,steel:0x34617c,cable:0xf3ede1,band:0x26445d,light:0x9bfbff,spacing:15.5,sag:.102,side:.33},
@@ -35,6 +42,7 @@ function spanDefaults(id,spans,mod){
   let kind=style??(!mod?crossingsByRoute[id]?.[index]:null);
   if(!kind)kind=type==='T'?([1,5].includes(terrainId(id))?'urban':'mountain'):type==='V'?'girder':end-start>510?'stayed':'girder';
   if(kind==='suspension')return [type,start,end,kind,model||(!mod&&suspensionByRoute[id])||([1,5].includes(terrainId(id))?'estuary':terrainId(id)===2?'strait':'truss')];
+  if(kind==='stayed')return [type,start,end,kind,model||(!mod&&stayedByRoute[id])||'portal'];
   return [type,start,end,kind]
  })
 }
@@ -122,6 +130,8 @@ function civilPlan(road){
    let high=-Infinity;
    for(let k=i;k<=j;k++)high=max(high,pt(k).y+abs(pt(k).bank)*roadEdge(pt(k),1));
    data.water=high+12.5;
+   // Space racks in metres. Move one off a lane taper or a fan housing.
+   data.signals=tunnelStations(road,data);
    let D=style==='mountain'?45:style==='urban'?160:196;
    let prev=road.spans[n-1]?.[2]??0,next=road.spans[n+1]?.[1]??road.len;
    for(let side of [-1,1]){
@@ -185,11 +195,16 @@ function civilPlan(road){
   if(j-b<=5&&b!==j-1)data.piers.delete(j-1);
   const H=sat((r-l)*seg*(arch?.22:susp?.22:.245),arch?12:19,86);
   data.height=H;
+  if(arch){data.piers.delete(l);data.piers.delete(r)}
   if(!arch){
    let deckTop=-Infinity;
    for(let k=a;k<=b;k++)deckTop=max(deckTop,pt(k).y+abs(pt(k).bank)*(pt(k).w+3));
    if(susp)prepareSuspension(road,data,deckTop);
-   else data.crown=deckTop+H;
+   else{
+    data.crown=deckTop+H;
+    data.profile=span[4]||'portal';
+    data.form=stayedProfiles[data.profile]
+   }
    data.anchors=[l,r];
    for(let k of data.anchors)reach.set(floor(k/32)*32,susp?data.height+12:H+max(r-l,l-a)*seg*.58+9);
    if(susp)for(let k=floor(a/32)*32;k<=b;k+=32)reach.set(k,max(reach.get(k)||0,data.crown-pt(k).y+10))
@@ -218,22 +233,125 @@ function foundation(g,ground,p,top,w,d,steel=false){
  g.box(top[0],bottom+1.74,top[2],w+2.4,2.5,d+2.7,0x57666d,19,p.h);
  return bottom
 }
-function bridgeBearing(g,ground,p,frame){
- let top=[p.x,p.y-1.73,p.z],w=p.w+(p.margin??verge),half=min(w-1.05,w*.67);
- let head=frame?2.7:1.16;
- let left=civilPoint(p,-half,-1.69),right=civilPoint(p,half,-1.69);
- beam(g,left,right,2.36,head,0x9ca8ab);
+function bridgeBearing(g,ground,p,frame,lower=1.22){
+ const w=p.w+(p.margin??verge),half=min(w-.48,w*.79),y=-lower-(frame?.74:.96);
+ const cap=(x,dy=0)=>civilPoint(p,x,y+dy);
+ beam(g,cap(-half),cap(half),frame?2.95:2.47,frame?1.53:1.04,frame?0xb3b9b6:0x99a4a6);
+ // A rigid frame has cast knees. A beam rests on a seat, isolator and sole plate.
+ const centres=half<(frame?4.6:2.04)?[0]:[-.59,.59];
+ for(let x of centres){
+  let stem=cap(half*x,-.38);
+  foundation(g,ground,p,stem,frame?2.22:1.64,frame?2.51:1.94);
+  g.box(...offsetY(stem,-.46),frame?2.5:1.92,1.04,frame?2.66:2.2,0x839294,19,p.h)
+ }
  for(let d of [-1,1]){
-  let o=civilPoint(p,d*half*.84,-1.17);
-  if(!frame)g.box(...o,1.2,.46,1.5,0x4f6269,3,p.h);
-  let shaft=civilPoint(p,d*half*(frame?.41:.77),-2.03);
-  foundation(g,ground,p,shaft,frame?1.87:1.52,frame?2.44:1.83);
-  if(frame)beam(g,offsetY(shaft,-4.72),civilPoint(p,d*half,-1.4),2.21,1.22,0x9ba2a0)
+  let shaft=cap(d*half*abs(centres[0]));
+  if(frame){
+   beam(g,offsetY(shaft,-3.72),cap(d*half,.11),2.25,1.41,0xa6afae,19,2.87);
+   beam(g,offsetY(shaft,-2.69),cap(0,.07),1.96,1.17,0x9eabaa)
+  }else{
+   let x=d*half*.77;
+   for(let [h,b,c] of [[.594,.18,0xbac0bf],[.774,.21,0x293b47],[.925,.12,0x687e87]])
+    g.box(...cap(x,h),b===.21?.96:1.31,b,b===.21?1.12:1.54,c,3,p.h)
+  }
  }
 }
-function cableTower(g,field,p,crown,suspension){
- if(suspension)return suspensionTower(g,field,p,crown,suspension);
- const stone=0xdce1db,trim=0x6e858c;
+function concreteSpan(g,road,plan,k,p,q){
+ let frame=plan.style==='frame',tone=frame?0xb0b6b2:0x6b8490;
+ for(let d of [-1,1]){
+  // Continuous fascia and drainage lip trace the actual curved deck.
+  let edge=(a,y,x=.04)=>deckPoint(a,d,x,y);
+  g.quad(edge(p,-.87),edge(p,-.23),edge(q,-.23),edge(q,-.87),tone,19);
+  g.quad(edge(p,-.27,.055),edge(p,-.16,.055),edge(q,-.16,.055),edge(q,-.27,.055),frame?0xe4dbcb:0xadc4c9,3);
+  if(!frame){
+   const rib=(a,t,y)=>deckPoint(a,d,-roadEdge(a,d)*.39+t,y);
+   for(let dx of [-.11,.11])
+    g.quad(rib(p,dx,-1.51),rib(p,dx,-1.82),rib(q,dx,-1.82),rib(q,dx,-1.51),0x586e80,3);
+   g.quad(rib(p,-.32,-1.82),rib(p,.32,-1.82),rib(q,.32,-1.82),rib(q,-.32,-1.82),0x364654,3)
+  }
+  if(plan.piers.has(k)){
+   g.box(...edge(p,.69,.109),.26,.58,.58,0x526371,3,p.h);
+   g.box(...edge(p,.83,.11),.27,.095,.595,0xffda8b,4,p.h);
+   if(frame)for(let s of [-1,1]){
+    let j=sat(k+s*3,plan.i,plan.j);if(j===k)continue;
+    let a=road.pt(j);
+    beam(g,edge(p,-2.35,-roadEdge(p,d)*.53),edge(a,-1.13,-roadEdge(a,d)*.53),2.11,1.19,0x9aa5a5,19,1.42)
+   }
+  }
+ }
+}
+// The skin and the stay sockets share the same tower sections. Straight
+// stems stay outside the crash barriers up to the clear height on both sides.
+function staySection(p,D,side){
+ const base=deckPoint(p,side,1.34,-2.1);
+ const knee=p.y+abs(p.bank)*(p.w+(p.margin??verge)+1.34)+8.2;
+ const y=D.crown,split=D.profile==='aFrame'?y+.95:max(knee+3.6,y-.42*D.height);
+ const foot=raised(base,knee),peak=[p.x,split,p.z];
+ function axis(h){
+  if(D.profile==='portal'||h<=knee)return raised(base,h);
+  if(h>=split)return raised(peak,h);
+  return blend(foot,peak,(h-knee)/(split-knee))
+ }
+ return {base,foot,peak,axis}
+}
+function staySocket(p,D,side,h){
+ let v=staySection(p,D,side).axis(h);
+ if(D.profile==='invertedY'){
+  v[0]+=side*.78*cos(p.h);
+  v[2]-=side*.78*sin(p.h)
+ }
+ return v
+}
+// Use the deck's transverse axis even when the legs are nearly vertical.
+function towerLeg(g,p,a,b,w,u,d,col){
+ function ring(v,width){
+  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([side,dir])=>{
+   let x=side*width*.5,z=dir*d*.5;
+   return [v[0]+x*cos(p.h)+z*sin(p.h),v[1],v[2]-x*sin(p.h)+z*cos(p.h)]
+  })
+ }
+ let l=ring(a,w),r=ring(b,u);
+ for(let i=0;i<4;i++){let j=(i+1)%4;g.quad(l[i],l[j],r[j],r[i],col,19)}
+ g.quad(...r,col,19)
+}
+function inclinedTower(g,field,p,D){
+ const {stone,trim,band}=D.form,H=D.crown,Y=D.profile==='invertedY';
+ let legs=[-1,1].map(d=>staySection(p,D,d)),apex=legs[0].peak;
+ for(let {base,foot} of legs){
+  foundation(g,field.ground,p,base,3.9,5.15,true);
+  g.box(...base,4.61,1.91,5.71,0x788c90,19,p.h);
+  towerLeg(g,p,base,foot,2.38,2.16,3.84,stone);
+  towerLeg(g,p,foot,apex,2.16,Y?2.82:2.31,3.84,stone);
+  g.box(...foot,2.22,.54,3.91,trim,3,p.h);
+  for(let dir of [-1,1]){
+   const front=a=>add(a,[dir*1.923*sin(p.h),0,dir*1.923*cos(p.h)]);
+   towerLeg(g,p,front(offsetY(base,1.1)),front(foot),.44,.4,.065,trim);
+   towerLeg(g,p,front(foot),front(apex),.4,.34,.065,trim)
+  }
+ }
+ beam(g,legs[0].base,legs[1].base,3.77,1.96,0x7e939c);
+ let cap=H+1.93,centre=y=>[p.x,y,p.z];
+ if(Y){
+  towerLeg(g,p,apex,centre(cap),3.44,2.85,4.14,stone);
+  for(let side of [-1,1]){
+   let mid=centre((cap+apex[1])*.5);
+   g.box(...add(mid,[side*2.08*sin(p.h),0,side*2.08*cos(p.h)]),2.26,cap-apex[1]-.38,.26,trim,3,p.h)
+  }
+ }else{
+  let cross=H-D.height*.49;
+  beam(g,legs[0].axis(cross),legs[1].axis(cross),2.36,1.17,stone);
+  let a=offsetY(legs[0].axis(cross),-.68),b=offsetY(legs[1].axis(cross),-.68);
+  beam(g,a,b,2.33,.22,trim,3)
+ }
+ g.box(...apex,3.63,1.92,4.31,trim,3,p.h);
+ g.box(...centre(cap),3.83,.93,4.52,trim,3,p.h);
+ g.box(...centre(cap+.51),3.94,.15,4.63,band,4,p.h);
+ for(let d of [-1,1])g.box(...add(centre(cap+.79),[d*1.3*cos(p.h),0,-d*1.3*sin(p.h)]),.34,.48,.34,0xff3921,4,p.h)
+}
+function cableTower(g,field,p,crown,plan){
+ if(plan?.style==='suspension')return suspensionTower(g,field,p,crown,plan);
+ if(plan&&plan.profile!=='portal')return inclinedTower(g,field,p,plan);
+ const {stone,trim}=stayedProfiles.portal;
  let base=[],head=[];
  for(let d of [-1,1]){
   let at=deckPoint(p,d,1.34,-2.1),top=raised(at,crown+1.83);
@@ -242,31 +360,70 @@ function cableTower(g,field,p,crown,suspension){
   let H=top[1]-at[1];
   g.box(at[0],at[1]+H*.5,at[2],2.23,H,3.58,stone,19,p.h);
   for(let s of [-1,1])g.box(at[0]+s*1.73*sin(p.h),at[1]+H*.51,at[2]+s*1.73*cos(p.h),.54,H*.95,.23,trim,0,p.h);
-  g.box(...top,2.48,.81,3.82,trim,3,p.h);g.box(...offsetY(top,.59),.42,.47,.42,0xff4126,4,p.h);
+  // Paired anchor galleries, warning bands and a beacon platform.
+  for(let z of [-1,1]){
+   let sill=civilPoint(p,d*(roadEdge(p,d)+1.34),0,z*1.79);
+   g.box(...raised(sill,crown-H*.185),1.31,H*.394,.28,0x596d7d,3,p.h)
+  }
+  g.box(...offsetY(top,-1.09),2.31,.54,3.71,0xbb5332,0,p.h);
+  g.box(...top,2.61,.81,3.98,trim,3,p.h);
+  g.box(...offsetY(top,.59),.52,.47,.52,0xff4126,4,p.h);
   base.push(at);head.push(top)
  }
  beam(g,base[0],base[1],3.2,1.8,0x849598);
- for(let t of [.86]){
+ {
+  const t=.86;
+  // Triangular knee braces support the high crossbeam.
   let a=blend(base[0],head[0],t),b=blend(base[1],head[1],t);
-  beam(g,a,b,2.13,1.66,stone,19);beam(g,offsetY(a,-.85),offsetY(b,-.85),2.1,.16,trim,3)
+  beam(g,a,b,2.13,1.66,stone,19);beam(g,offsetY(a,-.85),offsetY(b,-.85),2.1,.16,trim,3);
+  for(let j of [0,1]){
+   let corner=blend(base[j],head[j],.86);
+   beam(g,offsetY(corner,-3.45),blend(corner,j?a:b,.205),1.69,.94,stone);
+   g.box(...offsetY(corner,.79),2.35,.16,3.81,0xeaa968,4,p.h)
+  }
  }
 }
 
 // Stays connect two fixed world points in a single stroke. A tower owns
 // its fan so changing the curvature or roll of intervening tessellation
 // cannot introduce elbows or move a cable's attachment.
+// A cable converging on the centreline needs a wider outrigger than a
+// vertical-plane stay. Check the first metres of approach on the actual bend.
+function stayOffset(road,at,k,side,tip){
+ const p=road.pt(at),step=sign(k-at);let out=1.03;
+ for(let pass=0;pass<3;pass++){
+  const v=deckPoint(p,side,out,.79),dx=tip[0]-v[0],dz=tip[2]-v[2];
+  let extra=0;
+  for(let j=at+step;j!==k;j+=step){
+   let q=road.pt(j),a=sin(q.h),c=cos(q.h),den=a*dx+c*dz;
+   if(abs(den)<.001)continue;
+   let t=((q.x-v[0])*a+(q.z-v[2])*c)/den;
+   if(t<=0||t>=1)continue;
+   let x=side*((v[0]+dx*t-q.x)*c-(v[2]+dz*t-q.z)*a);
+   if(mix(v[1],tip[1],t)-q.y>5.7+abs(q.bank)*roadEdge(q,side))continue;
+   extra=max(extra,(roadEdge(q,side)+.48-x)/max(.18,1-t))
+  }
+  if(extra<.01)break;
+  out=min(6,out+extra)
+ }
+ return out
+}
 function stayFan(g,road,D,k){
  let p=road.pt(k),middle=floor((D.l+D.r)/2);
  for(let dir of [-1,1]){
   let distance=abs((dir<0?k===D.l?D.a:middle+1:k===D.r?D.b:middle)-k);
-  let n=sat(round(distance*road.seg/12),2,14);
+  let n=sat(round(distance*road.seg/D.form.step),2,14);
   for(let j=1;j<=n;j++)for(let side of [-1,1]){
-   let anchor=road.pt(k+dir*round(distance*(.12+.88*j/n)));
-   let base=deckPoint(anchor,side,1.03,.79);
-   let tip=raised(deckPoint(p,side,1.34),D.crown-D.height*.38*(1-j/n));
-   g.tube(base,tip,.095,0xe8e8d8,0,6);
-   g.tube(base,blend(base,tip,.055),.178,0x576b78,3,6,.125);
-   g.box(...deckPoint(anchor,side,.67,.14),1.53,1.49,1.52,0xb3baba,19,anchor.h)
+   let t=j/n,idx=k+dir*round(distance*(.12+.88*t)),anchor=road.pt(idx);
+   let h=D.crown-D.height*D.form.spread*(1-t),tip=staySocket(p,D,side,h);
+   let out=stayOffset(road,idx,k,side,tip),base=deckPoint(anchor,side,out,.79);
+   g.tube(base,tip,.095,D.form.cable,0,6);
+   const run=hypot(...sub(base,tip));
+   g.tube(base,blend(base,tip,2.43/run),.193,0x576b78,3,7,.126);
+   g.tube(blend(base,tip,2.25/run),blend(base,tip,2.55/run),.15,D.form.band,0,7);
+   g.tube(tip,blend(tip,base,3.12/run),.232,0x546877,3,7,.124);
+   g.box(...deckPoint(anchor,side,out-.23,.14),1.21,1.49,1.52,0xb3baba,19,anchor.h);
+   beam(g,deckPoint(anchor,side,-.15,-.58),deckPoint(anchor,side,out+.32,-.23),1.66,.63,D.form.trim,3)
   }
  }
 }
@@ -283,17 +440,30 @@ function bridgeSpan(g,road,field,k,p,q,A,D,A2,D2){
   beam(g,deckPoint(x,-1,0,-.58),deckPoint(x,1,0,-.58),.41,1.18,0x7c878d);
   for(let z of [-.19,.19])beam(g,civilPoint(x,-x.w,.012,z),civilPoint(x,x.w,.012,z),.074,.024,0x283439,3)
  }
- if(plan.piers.has(k))bridgeBearing(g,field.ground,p,style==='frame');
+ if(style==='girder'||style==='frame')concreteSpan(g,road,plan,k,p,q);
+ if(plan.piers.has(k))bridgeBearing(g,field.ground,p,style==='frame',lower);
  const {a,b,l,r,height}=plan;
  if(a==null||k<a||k>b)return;
  if(style==='arch'){
   const at=(i,d)=>deckPoint(road.pt(i),d,.86,.32+height*4*(i-l)*(r-i)/((r-l)**2));
   if(k<r)for(let d of [-1,1]){
    let v=at(k,d),next=at(k+1,d),col=terrainId(road.id)===8?0x488198:0xca5538;
-   beam(g,v,next,.94,1.27,col,0);
-   if((k-l)%3===0&&v[1]>p.y+1)g.tube(v,deckPoint(p,d,.86,.06),.077,0xb9c5c8,3,5);
-   if(d>0&&(k-l)%5===0&&v[1]>p.y+10&&at(k,-1)[1]>p.y+10)
-    beam(g,v,at(k,-1),.52,.43,col,0)
+   beam(g,v,next,.88,1.05,col,0);
+   // A continuous tie anchors both arch feet. Hangers pin into the tie,
+   // and the overhead lateral truss only starts once there is headroom.
+   let foot=deckPoint(p,d,.86,.25);
+   beam(g,foot,deckPoint(q,d,.86,.25),.81,.57,col,0);
+   beam(g,offsetY(v,.54),offsetY(next,.54),1.03,.12,0xf3b797,0);
+   if((k-l)%3===0&&v[1]>foot[1]+1.45){
+    g.tube(v,foot,.079,0xdbe1dc,3,6);
+    g.box(...offsetY(foot,.31),.56,.91,.61,0x5b6976,3,p.h);
+    g.tube(v,offsetY(v,-1.04),.15,0x64737a,3,6,.105)
+   }
+   if(d>0&&(k-l)%4===0&&min(v[1],at(k,-1)[1])>p.y+9.5){
+    beam(g,v,at(k,-1),.69,.51,col,0);
+    if(k+4<r&&min(at(k+4,1)[1],at(k+4,-1)[1])>road.pt(k+4).y+9.5)
+     for(let side of [-1,1])beam(g,at(k,side),at(k+4,-side),.23,.27,col,0)
+   }
   }
   if(k===l||k===r)for(let d of [-1,1]){
    let x=deckPoint(p,d,.69,-.74);
@@ -303,7 +473,7 @@ function bridgeSpan(g,road,field,k,p,q,A,D,A2,D2){
  }
  let susp=style==='suspension';
  if(k===l||k===r){
-  cableTower(g,field,p,plan.crown,susp?plan:null);
+  cableTower(g,field,p,plan.crown,plan);
   if(!susp)stayFan(g,road,plan,k)
  }
  if(susp)drawSuspension(g,road,field,plan,k,p)
@@ -378,11 +548,9 @@ function tunnelExterior(g,road,field,D,k){
    g.box(...raised(civilPoint(p,x),p.y+top*.5-1.5),2.46,top+3,3.64,wall,19,p.h);
    for(let n=0;n<9;n++)
     g.box(...civilPoint(p,d*(edge+.34),.31+n*.42,dir*1.89),.52,.411,.16,n%2?0x2a3033:0xffb61b,0,p.h);
-   let light=raised(civilPoint(p,d*p.w*.54,0,dir*1.93),p.y+5.81);
-   g.box(...light,1.32,.63,.18,0x132128,0,p.h);
-   for(let f of [-1,1])g.tube(add(light,transform(basis(p.h),f*.37,.16,dir*.14)),add(light,transform(basis(p.h),0,-.14,dir*.14)),.074,0x58fac6,4,5)
   }
-  let top=at.lintel,roof=p.y+6.81+abs(p.bank)*p.w*.54;
+  let top=at.lintel,roof=tunnelRoof(p);
+  laneSignals(g,road,p,dir);
   g.quad(at.L[1],at.R[1],raised(at.R[1],top-.16),raised(at.L[1],top-.16),hill?rock:wall,hill?23:19);
   beam(g,raised(at.L[1],(top+roof)/2),raised(at.R[1],(top+roof)/2),3.8,top-roof+.1,wall);
   beam(g,raised(at.L[1],top),raised(at.R[1],top),4.04,.44,0x4c5c66,3)
@@ -413,10 +581,74 @@ function tunnelApproach(g,road,field,k,p,q){
   }
  }
 }
+// All assemblies stay plumb. The highest banked lane sets the soffit.
+function tunnelRoof(p){return p.y+6.81+abs(p.bank)*max(roadEdge(p,-1),roadEdge(p,1))}
+function tunnelStations(road,D){
+ const racks=new Set(),count=max(2,round((D.j-D.i)*road.seg/158));
+ for(let i=1;i<count;i++){
+  let k=round(mix(D.i,D.j,i/count));
+  for(let n=0;n<ceil(46/road.seg)*2;n++){
+   let j=k+(n%2?1:-1)*ceil(n/2);
+   if(j<=D.i+5||j>=D.j-5||road.pt(j).lanes%1)continue;
+   if(D.style!=='mountain'&&abs((j-D.i)%24-13)<2)continue;
+   if([...racks].some(m=>abs(m-j)*road.seg<49))continue;
+   racks.add(j);break
+  }
+ }
+ return racks
+}
+function tunnelLanes(p,two){
+ const f=laneFrame(p),out=[];
+ for(let i=-round(f.left);i<round(f.right);i++){
+  let x=lanePoint(f,i);
+  if(abs(x)+.62>p.w)continue;
+  out.push({x,forward:!two||i>=0,reverse:two&&i<0})
+ }
+ return out
+}
+function laneSignals(g,road,p,portal){
+ const top=tunnelRoof(p),z=portal*2.05,bar=top-.24,Y=top-1.04;
+ const at=(x,y,d=0)=>raised(civilPoint(p,x,0,z+d),y);
+ const box=(x,y,d,w,h,l,c,m=3)=>g.box(...at(x,y,d),w,h,l,c,m,p.h);
+ let width=p.w+(p.margin??verge),spread=portal?width+.55:max(.66,width-1.08);
+ box(0,bar,0,spread*2,.16,.24,0x637984);
+ box(0,bar-.077,0,spread*2,.06,.29,0x34444b);
+ for(let side of [-1,1]){
+  let x=side*spread;
+  if(portal){
+   box(x,bar,-portal*.22,.36,.49,.78,0x495963);
+   box(x,bar,-portal*.38,.61,.65,.09,0x76838a)
+  }else{
+   let a=side*max(.23,spread-1.53);
+   box(a,top-.105,0,.14,.32,.16,0x71828a);
+   box(a,top-.025,0,.38,.075,.43,0x445661)
+  }
+ }
+ for(let {x,forward,reverse} of tunnelLanes(p,twoWay(road.id))){
+  for(let u of [-.37,.37])box(x+u,bar-.17,0,.085,.39,.12,0x82939a);
+  box(x,Y,0,1.21,1.15,.32,0x63707a);
+  for(let d of [-1,1]){
+   const open=d<0?forward:reverse;
+   box(x,Y,d*.17,1.12,1.075,.067,0x080f14,0);
+   box(x,Y+.549,d*.278,1.26,.068,.32,0x1b2931);
+   for(let u of [-.55,.55])box(x+u,Y,d*.217,.046,1.06,.14,0x25323a);
+   // Broad illuminated strokes stay legible at distance without a texture.
+   const plane=(u,v)=>at(x+u,Y+v,d*.218);
+   function stroke(x1,y1,x2,y2){
+    let s=.078/hypot(x2-x1,y2-y1),a=(y2-y1)*s,b=(x1-x2)*s;
+    g.quad(plane(x1-a,y1-b),plane(x1+a,y1+b),plane(x2+a,y2+b),plane(x2-a,y2-b),open?0x15ff95:0xff3027,4)
+   }
+   if(open){
+    stroke(0,.383,0,-.29);
+    for(let e of [-1,1])stroke(e*.338,.018,-e*.045,-.352)
+   }else for(let e of [-1,1])stroke(e*.325,.325,-e*.325,-.325)
+  }
+ }
+}
 function tunnelLining(g,road,field,D,k,p,q){
  let hill=D.style==='mountain',sea=D.style==='underwater';
  let rib=k===D.i||k===D.j-1||(k-D.i)%(hill?10:7)===0;
- const roof=a=>a.y+6.81+abs(a.bank)*a.w*.54;
+ const roof=tunnelRoof;
  const band=sea?0x178797:hill?0xc7833e:0x367ab1;
  let ceiling=h=>h-.14,span=road.seg;
  const strip=(a,b,c,d,col,mat=20,j=0,n=1)=>g.quad(a,b,c,d,col,mat,[[j,p.s],[n,p.s],[n,p.s+span],[j,p.s+span]]);
@@ -456,6 +688,7 @@ function tunnelLining(g,road,field,D,k,p,q){
    g.tube(t,add(t,times(f,v*.05)),.45,0x0e1924,0,10,.01)
   }
  }
+ if(D.signals.has(k))laneSignals(g,road,p,0);
  tunnelExterior(g,road,field,D,k)
 }
 

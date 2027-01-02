@@ -64,7 +64,7 @@ function readVenue(o){
 }
 function readTrack(t,pack){
  modObject(t,'track');
- modKeys(t,'code name kind description length laps points radius lanes laneWidth altitude height biome road speed districts structures forks surfaces traffic police wet rough grip sky ground rock weather time unlock markings landmarks topology next widths bank shoulder buffer lines environment timing splits centerLines opposing venue');
+ modKeys(t,'code name kind description length laps points radius lanes laneWidth altitude height biome road speed districts structures forks surfaces traffic police wet rough grip sky ground rock weather time unlock markings landmarks topology next widths bank shoulder buffer lines environment timing splits centerLines opposing venue extensions');
  const point=modEnum(t.topology??'loop','topology',['point','loop'])==='point';
  if(typeof t.code!='string'||!/^[0-9A-F]$/i.test(t.code))modIssue('code');
  const num=parseInt(t.code,16),key=pack.key+'-'+num,len=modNum(t.length,'length',point?200:1200,60000,true);
@@ -120,10 +120,10 @@ function readTrack(t,pack){
  let titles=[],spans=[],branches=[],forks=[],surfaces=[];
  for(let a of modArray(t.structures??[],'structures',0,32)){
   let [tag,start,end,cn,en,style,model]=modArray(a,'structure',5,7);
-  if(model!==undefined&&style!=='suspension')modIssue('suspension profile');
+  if(model!==undefined&&!['suspension','stayed'].includes(style))modIssue('bridge profile');
   modNum(start,'structure s',(spans.at(-1)?.[2]??0)+12,len-100);modNum(end,'structure end',start+80,len-10);
   spans.push([modEnum(tag,'structure type',['T','B','V']),start,end,style===undefined?null:modEnum(style,'structure style',tag==='T'?tunnelKinds:bridgeKinds)]);
-  if(model!==undefined)spans.at(-1).push(modEnum(model,'suspension profile',Object.keys(suspensionProfiles)));
+  if(model!==undefined)spans.at(-1).push(modEnum(model,style+' profile',Object.keys(style==='stayed'?stayedProfiles:suspensionProfiles)));
   titles.push(modText(cn,'structure',24)+' '+modText(en,'structure'))
  }
  for(let a of modArray(t.surfaces??[],'surfaces')){

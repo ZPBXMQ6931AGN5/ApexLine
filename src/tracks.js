@@ -323,8 +323,12 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  const len=full,lapLen=goal,finish=goal*laps,nCP=max(1,round(goal/960)),interval=goal/nCP;
  function sample(s,branch=0){
   if(point&&(s<0||s>len)){
-   const p=s<0?pts[0]:pts[N-1],a=(s-p.s)/hypot(1,p.grade);
-   return {...p,x:p.x+a*sin(p.h),z:p.z+a*cos(p.h),y:p.y+a*p.grade,k:0,m:1}
+   // A vertical arc eases the end grade to level without stretching metres.
+   const p=s<0?pts[0]:pts[N-1],d=abs(s-p.s),dir=s<0?-1:1;
+   const roll=min(1,d/64),theta=Math.atan(p.grade),t=theta*(1-roll);
+   const a=dir*(abs(theta)<1e-6?d:64*(sin(theta)-sin(t))/theta+max(0,d-64));
+   const rise=abs(theta)<1e-6?0:dir*64*(cos(t)-cos(theta))/theta;
+   return {...p,s,x:p.x+a*sin(p.h),z:p.z+a*cos(p.h),y:p.y+rise,grade:Math.tan(t),bank:p.bank*(1-ease(roll)),k:0,m:1}
   }
   let x=(point?s:wrap(s,len))/seg,i=floor(x),r=x-i,a=pt(i),b=pt(i+1);
   if(branch&&(a.alt||b.alt)){
@@ -368,7 +372,26 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  let hazards=pts.filter((p,i)=>abs(p.k)>.005&&i%7==0),line=pts.filter((p,i)=>p.s<goal&&i%7==0);
  line.push({...sample(goal),s:goal});
  let grades=pts.map(p=>abs(p.grade)),maxGrade=round(max(...grades)*100);
- return {...features,point,altitude:mod?.altitude||0,mod,checkpoint:n=>n*interval,start:0,name,id,kind,weather,tod,civ,cops,laps,width:pts[0].w,mu,wet,rough,pts,seg,len,lapLen,finish,nCP,interval,pt,sample,pos,distance,hazards,crossing,forks,line,spans,lanes,tapers,desc,maxGrade}
+ // Keep the untimed tangent clear of a returning leg or the opposite tail.
+ let extensions=null;
+ if(point){
+  const limit=(p,dir,requested,near,other=[])=>{
+   let available=requested,edge=p.w+p.margin+3;
+   function check(q){
+    let dx=q.x-p.x,dz=q.z-p.z,u=(dx*sin(p.h)+dz*cos(p.h))*dir;
+    if(u>0&&u<available+edge+q.w+q.margin&&abs(dx*cos(p.h)-dz*sin(p.h))<edge+q.w+q.margin)
+     available=min(available,max(near,floor(u-edge-q.w-q.margin)))
+   }
+   for(let q of pts)if(abs(q.s-p.s)>30){check(q);if(q.alt)check(q.alt)}
+   for(let q of other)check(q);
+   return available
+  };
+  let before=limit(pts[0],-1,mod.extensions.before,78),tail=[];
+  for(let d=0;d<=before;d+=3)tail.push(sample(-d));
+  let after=limit(pts[N-1],1,mod.extensions.after,12,tail);
+  extensions={before,after}
+ }
+ return {...features,point,extensions,altitude:mod?.altitude||0,mod,checkpoint:n=>n*interval,start:0,name,id,kind,weather,tod,civ,cops,laps,width:pts[0].w,mu,wet,rough,pts,seg,len,lapLen,finish,nCP,interval,pt,sample,pos,distance,hazards,crossing,forks,line,spans,lanes,tapers,desc,maxGrade}
 }
 const roads=routes.map(buildRoad),paints=['#ff4922','#23a5ed','#efece6','#ffbf12','#43d4b4','#853ccd','#71819b','#eb2862'];
 const rivals=['林驰','RUI','乔安','夏洛','AKI','程野','黎蓝'];
@@ -780,7 +803,7 @@ function tick(r){
    block.broken=true;hit(b,abs(b.v)*.46,0,true);b.v*=.46;b.u-=block.side*1.4;
    warn(b,'撞上路障 · 请从空隙通过',2)
   }
-  if(road.point&&b.s< -75){b.prevS=b.s=-75;b.v=0;b.u=0;warn(b,L('道路起点','Start of road'))}
+  if(road.point&&b.s<3-road.extensions.before){b.prevS=b.s=3-road.extensions.before;b.v=0;b.u=0;warn(b,L('道路起点','Start of road'))}
   else if(b.s< -road.len*.4){b.s=-road.len*.4;respawn(b,road)}
  }
  if(r.open)moveTraffic(r);

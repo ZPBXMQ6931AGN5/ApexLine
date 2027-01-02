@@ -1,10 +1,20 @@
 # 弧线竞速 · APEX LINE
 
-**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.8.1/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
+**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.8.2/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
 
-在跨海大桥上寻找超车机会，在山路连续发卡弯前降挡，或用同一辆车跑一场五圈耐力赛。游戏包含 16 条赛道和 30 条支路，支持中文和英文，可用键盘、触屏或手柄驾驶。
+在跨海大桥上寻找超车机会，在山路连续发卡弯前降挡，或用同一辆车跑一场五圈耐力赛。本体包含 16 条赛道和 30 条支路，另有 10 条可选的官方模组赛道，支持中文和英文，可用键盘、触屏或手柄驾驶。
 
 A browser racing game with vehicle tuning, mountain time trials, endurance and drag racing. Choose **English** in the top bar. The online game and the standalone HTML use the same build. No installation or external assets are required to play.
+
+## v1.8.2 · 世界知名赛道合集
+
+在 **设置 → 外部模组 → 世界知名赛道合集** 勾选 **挂载地图**，点 **选择赛事**。在线和离线版都已内置，挂载占用一个地图位。没有其他地图时，第 1 页的 **10** 是纽北，**11** 是派克峰。取消勾选即可回到原版赛事。
+
+- 九条环道和一条爬山赛道，单圈或单程总计 86.133 km。可在铃鹿穿越上下交叉点，或在派克峰从海拔 2,862 m 爬升到 4,302 m。查看[完整路线、驾驶提示和数据来源](mods/WorldCircuits.md)。
+- 悬索桥提供跨海双箱梁、河口单箱梁和钢桁架三种外观。斜拉桥支持双柱门式、A 形和倒 Y 形索塔，拉索和锚固位置随塔型变化。梁桥、拱桥和刚架桥也更新了支承结构。洞口和洞内的双面信号灯按车道方向显示。
+- 点到点赛道可用 `extensions` 设置起点前、终点后的道路长度，不增加计时里程。开发样例仍在 `examples/`，玩家下载包只附正式地图和文档。
+
+**Settings → Mods → World Circuits → Mount pack → Select event**. Enjoy nine circuits and the Pikes Peak hill climb. The bundled pack works offline. Adapted road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Pikes Peak elevations include USGS 3DEP data. Scenery, banking and elevation profiles are approximations.
 
 ## v1.8.1 · 桥隧、标线与车载电台
 
@@ -27,11 +37,11 @@ Push the left stick forward to accelerate or pull back to brake. Steer on either
 
 ## 安装模组
 
-[模组开发手册](MODDING.md)　·　[云上三线 SkyRoads.map](examples/SkyRoads.map)　·　[雪隼 Snowhawk.car](examples/Snowhawk.car)　·　[游戏及示例整包](https://zpbxmq6931agn5.github.io/ApexLine/ApexLine-v1.8.1.zip)
+[模组开发手册](MODDING.md)　·　[世界知名赛道合集](mods/WorldCircuits.map)　·　[开发样例](examples/)　·　[游戏与官方地图整包](https://zpbxmq6931agn5.github.io/ApexLine/ApexLine-v1.8.2.zip)
 
-解压整包，在「设置 → 外部模组 → 选择并打开模组目录」选择游戏目录或独立的模组文件夹，勾选顶层的 `.map`、`.gpx` 和 `.car`。在线版也能直接打开本地模组目录。网页只在本地处理文件。浏览器重开后需再选择目录，勾选状态会恢复。单文件可脱离模组直接玩。地图有 9 个挂载位，赛事页底部切换 0–9 页。车辆有 1 个挂载位，带 MOD 标记的项目位于商店各分类末尾。
+安装第三方模组时，在「设置 → 外部模组 → 选择并打开模组目录」选择游戏目录或独立的模组文件夹，勾选顶层的 `.map`、`.gpx` 和 `.car`。在线版也能直接打开本地模组目录。网页只在本地处理文件。浏览器重开后需再选择目录，勾选状态会恢复。单文件可脱离模组直接玩。地图有 9 个挂载位，赛事页底部切换 0–9 页。车辆有 1 个挂载位，带 MOD 标记的项目位于商店各分类末尾。
 
-单独挂载 SkyRoads.map 后，在「单场比赛」或「自由练习」打开地图第 1 页，选 10 白岭天路，可在海拔 3180 米起步。11 河谷快线有同向交通和支路，1A 赤岩风场需要 180 积分解锁。购买雪隼 SH-1 车架、SH 1.8T 和 SH 6MT 共需 260 积分。可先导出存档再试车。
+从源码的 `examples/` 单独挂载 SkyRoads.map 后，在「单场比赛」或「自由练习」打开地图第 1 页，选 10 白岭天路，可在海拔 3180 米起步。11 河谷快线有同向交通和支路，1A 赤岩风场需要 180 积分解锁。购买雪隼 SH-1 车架、SH 1.8T 和 SH 6MT 共需 260 积分。可先导出存档再试车。
 
 - **车损**按车头、车尾、左侧和右侧记录变形。破损会影响风阻、散热、尾翼效率或方向稳定性。维修车体修复外形，其余部件分开结算。
 - **高海拔**降低空气密度。自然吸气发动机动力下降，增压可部分补偿。电机没有进气损失，轮上表现仍受散热和风阻影响。
@@ -103,12 +113,12 @@ npm run grid -- 2 8 12
 | `src/tracks.js`、`src/traffic.js`、`src/pass.js`、`src/trial.js` | 路线、交通、对手、赛事和计时 |
 | `src/render.js`、`src/world.js`、`src/cars.js` | WebGL 2 着色器、场景和车辆建模 |
 | `src/ui.js`、`src/hud.js`、`src/input.js`、`src/controller.js` | 界面、仪表和输入 |
-| `src/mods.js`、`src/routes.js`、`examples/`、[开发手册](MODDING.md) | 模组校验、挂载、存档隔离与实例 |
+| `src/mods.js`、`src/routes.js`、`mods/`、`examples/`、[开发手册](MODDING.md) | 模组校验、挂载、存档隔离与实例 |
 | `src/engineering.js` | 标线规划、桥跨与索塔、隧道内外结构及引道 |
 | `src/audio/loop.mp3`、`src/radio.js`、`src/audio.js` | Sound 原曲、三首原创合成配乐和混音 |
 | `build.cjs`、`tests/` | 单文件打包和测试 |
 
-`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.8.1](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.8.1) 的 `game.html` 内容一致。
+`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.8.2](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.8.2) 的 `game.html` 内容一致。
 
 ## 使用许可
 
