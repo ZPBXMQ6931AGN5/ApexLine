@@ -61,7 +61,7 @@ function reserveSites(road,clear,ground){
  // Hand-authored landmarks take precedence over the procedural skyline.
  for(let node of road.mod?.landmarks||[]){
   const {at,offset,side,r,boxes}=node,i=round(at/road.seg)%road.pts.length,p=road.pt(i);
-  let off=(p.w+verge+offset)*side,x=p.x+off*cos(p.h),z=p.z-off*sin(p.h);
+  let off=(p.w+(p.margin??verge)+offset)*side,x=p.x+off*cos(p.h),z=p.z-off*sin(p.h);
   if(p.zone==='T'||!clear(x,z,r)||!free(x,z,r))continue;
   reserve({x,y:ground(x,z),z,h:p.h,r,side,i,boxes,model:'custom',seed:i,id})
  }
@@ -80,7 +80,7 @@ function reserveSites(road,clear,ground){
      if(!id&&(s<230||s>road.lapLen-152))continue;
      let side=(!lateral&&k%2)?-preferred:preferred;if(id==2&&!lateral)side=1;
      if(p.f&&p.f.side==side||p.apron&&p.apron.side==side)continue;
-     let dist=p.w+verge+offset*(.96+rng()*.32),off=side*dist;
+     let dist=p.w+(p.margin??verge)+offset*(.96+rng()*.32),off=side*dist;
      if(abs(p.k)*dist>.66&&sign(p.k)==side)continue;
      let x=p.x+off*cos(p.h),z=p.z-off*sin(p.h);
      if(!clear(x,z,r)||!free(x,z,r))continue;

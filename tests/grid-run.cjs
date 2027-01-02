@@ -1,6 +1,6 @@
 process.chdir(require('node:path').resolve(__dirname, '../src'));
 const fs=require('fs');
-let src=['core','handling','physics','pass','tracks','traffic','trial'].map(k=>fs.readFileSync(k+'.js','utf8')).join('\n');
+let src=['core','handling','dynamics','physics','pass','tracks','traffic','trial','routes'].map(k=>fs.readFileSync(k+'.js','utf8')).join('\n');
 eval(src+`
 function runGrid( id,diff,seconds,mode,high){
  let c=high?makeCar(1,'m4','g9'):makeCar();

@@ -382,3 +382,24 @@ dialog.padEditor{width:min(668px,94vw);max-height:94dvh;padding:1.4rem 1.6rem}
 .impactGrid small{display:block;margin-bottom:5px}
 
 .modPath{margin:.85em 0;color:#b7c6d9;overflow-wrap:anywhere}.modPath b{color:#ff9e66}
+
+/* A single two-axis pad. The thumb and markings never intercept a pointer. */
+#touch .driveStick{left:var(--edgeX);width:var(--stickD);height:var(--stickD)}
+#touch .driveStick button,#touch .driveStick button.pressed{width:100%;height:100%;position:relative;border-radius:50%;border:1px solid #c7edf58a;background:radial-gradient(circle,#1026399e 32%,#101e32be 33%,#07111eca 66%,#51698680 67%,#071527e0 70%);box-shadow:0 5px 16px #06132955,inset 0 0 18px #79abb94a;overflow:visible;padding:0;--trail:#8db5c8}
+#touch .driveStick button:before{content:'';position:absolute;inset:8%;border-radius:50%;background:linear-gradient(#98b9cd52,#98b9cd52) 50% 50% / 1px 100% no-repeat,linear-gradient(#98b9cd55,#98b9cd55) 50% 50% / 100% 1px no-repeat}
+#touch .driveStick i{position:absolute;inset:33%;background:radial-gradient(ellipse at 38% 24%,#687e8c,#1a3146 80%);border:2px solid var(--trail);border-radius:50%;box-shadow:0 4px 11px #0009,inset 0 0 0 4px #10162246;transform:translate(var(--stickX,0px),var(--stickY,0px))}
+#touch .driveStick i:after{content:'';position:absolute;inset:42%;background:var(--trail);border-radius:50%}
+#touch .stickY,#touch .stickX{position:absolute;top:9%;left:50%;transform:translateX(-50%);font:800 clamp(10px,2.9vh,15px) Arial;color:#7affdc;letter-spacing:.08em}
+#touch .stickY.low{top:auto;bottom:9%;color:#ffa681}
+#touch .stickX{left:10%;top:50%;transform:translateY(-54%);font-size:clamp(22px,6vh,38px);color:#cee2f5}
+#touch .stickX.end{left:auto;right:10%}
+#touch .stickAux{right:var(--edgeX);flex-direction:column;align-items:stretch;width:min(20vw,172px);gap:8px}
+#touch .stickAux>div{display:flex;gap:7px}
+#touch .stickAux button{height:clamp(36px,10vh,63px);padding:0 4px;flex:1 1 auto;font-size:clamp(11px,2.6vh,17px)}
+#touch .stickAux .driftPad{height:clamp(52px,15vh,95px);display:flex;align-items:center;justify-content:center;gap:9px;border-radius:45px;background:linear-gradient(155deg,#5c3528e6,#281b19e8);border:1px solid #ffad79bf}
+#touch .stickAux b{font:700 clamp(19px,4.4vh,29px) Arial}
+#touch .stickAux .driftPad.pressed{background:#ef6426}
+@media(max-height:370px){#touch .stickAux .driftPad{height:44px}#touch .stickAux{gap:5px}}
+
+.stageTimes{max-height:26vh;overflow:auto;color:#c1cede;font-variant-numeric:tabular-nums}
+.stageTimes summary{cursor:pointer;color:#52dfc9;font-weight:800;letter-spacing:.08em;padding:.48rem 0}

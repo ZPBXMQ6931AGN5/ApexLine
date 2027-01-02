@@ -26,7 +26,7 @@ function leaveRace(){
  if(race&&!race.practice&&!race.over)commitDamage();if(dirtySettings){persist();dirtySettings=false}
  race=null;paused=false;clearInput();touch.innerHTML='';ctx.clearRect(0,0,W,H);resize()
 }
-function commitDamage(){if(race&&!race.practice){car().damage={...race.me.damage};car().crush=race.me.crush.slice();wearOut(car());persist()}}
+function commitDamage(){if(race&&!race.practice){car().damage={...race.me.damage};car().crush=race.me.crush.slice();car().tireWear=race.me.wheels.map(w=>w.wear);wearOut(car());persist()}}
 function begin(id,runMode=mode,c=car()){
  if(!licensed(id))return toast(L('请先解锁这条赛道。','Unlock this circuit first.'));
  if(runMode=='endurance'&&roads[id].laps<2)return;
@@ -66,7 +66,7 @@ function slipDetails(r){
 }
 function finish(){
  let r=race;if(r.settled)return;r.settled=true;
- let b=r.me,key=eventKey(r.mode,r.id,r.variant),first=!save.wins[key],items={},points=0,win=r.over=='finish',series=null;
+ let b=r.me,key=eventKey(r.mode,r.origin??r.id,r.variant),first=!save.wins[key],items={},points=0,win=r.over=='finish',series=null;
  if(r.trial){
   let good=win&&b.finished&&b.cp===r.road.nCP+1;
   result=good?awardTrial(r):{items:{},points:0,rank:0,record:false};
@@ -80,7 +80,7 @@ function finish(){
    if(r.road.stint){let bonus=round((r.road.finish/1000)*55*factors[r.diff]);items[L('耐力里程','Endurance distance')]=bonus;points+=bonus}
    if(r.passes){let extra=min(6,r.passes)*25;items[L('无碰撞超车','Clean traffic passes')+' × '+min(6,r.passes)]=extra;points+=extra}
    save.wins[key]=(save.wins[key]||0)+1;save.races++;
-   save.best[key]=min(save.best[key]||Infinity,r.time+r.penalty);
+   save.best[key]=min(save.best[key]||Infinity,eventTime(r)+r.penalty);
    if(r.mode=='cup'){
     let s=save.series;
     let order=r.field.slice(1).sort((a,b)=>Number(b.alive)-Number(a.alive)||a.done-b.done||b.s-a.s);order.splice(r.pos-1,0,b);
@@ -101,7 +101,8 @@ function results(){
  if(r.trial)return trialResults(r,result);
  let name=r.over=='lane'?L('压越中线 · 判负','Lane violation · DQ'):r.over=='finish'?r.practice?'练习完成':r.pos==1?'夺得冠军':'完赛 · 第 '+r.pos+' 名':r.over=='dnf'?(b.damage.body>=99.9?L('DNF · 车体损毁','DNF · Crash damage'):'DNF · 车辆故障'):'警察截停';
  return `<div class="backdrop"><div class="pop stack"><div class="eyebrow">${r.road.name}${r.drag?' · '+shortDist(r.road.finish):r.road.stint?L(' · 耐力赛',' · Endurance'):''} / results</div><h2>${name}</h2>
- <div class="spread"><b>${clock(r.time+r.penalty)}</b><small>已行驶 ${km(b.metres)}${r.drag?'':'　最快圈 '+clock(b.fast)}　罚时 +${r.penalty}s</small></div>
+ <div class="spread"><b>${clock(eventTime(r)+r.penalty)}</b><small>已行驶 ${km(b.metres)}${r.drag||r.road.point?'':'　最快圈 '+clock(b.fast)}　罚时 +${r.penalty}s</small></div>
+ ${sectorResults(r)}
  ${r.drag?slipDetails(r):`<div class="spread driftSummary"><span>${L('有效漂移','Clean drifts')}　<b>${b.slide.caught}</b></span><span>${L('最长漂移','Longest slide')}　<b>${shortDist(b.slide.best)}</b></span></div>`}
  ${r.field.some(o=>o!==b&&!o.alive)?line(L('退赛对手','Retired'),r.field.filter(o=>o!==b&&!o.alive).map(o=>tr(o.name)).join(' · ')):''}
  ${r.road.stint?line(L('完成圈数 / 进站次数','Laps / stops'),b.lap+' / '+(b.stops||0)):''}
@@ -145,6 +146,7 @@ function action(code){
   case 'lang':opts.lang=j;break;
   case 'fullscreen':return toggleFull();
   case 'deck':return flipDeck();
+  case 'touchLayout':clearInput();opts.buttons=!!j;break;
   case 'touchPref':return chooseTouch(j);
   case 'padLayout':opts.padLayout=j;break;
   case 'padCheck':return padCheck();
@@ -212,10 +214,10 @@ function action(code){
    for(let k of Object.keys(nd))if(all||k==v){
     if(v!='free')cost+=repairCost(nd[k]);nd[k]=v=='free'?min(35,nd[k]):0
    }
-   if(cost<=save.points){c.damage=nd;if(all||v=='body')c.crush=(c.crush||[]).map(x=>min(x,nd.body||0));save.points-=cost;wearOut(c);toast('维修完成')}break
+   if(cost<=save.points){c.damage=nd;if(all||v=='tyre')c.tireWear=c.tireWear?.map(x=>min(x,nd.tyre||0));if(all||v=='body')c.crush=(c.crush||[]).map(x=>min(x,nd.body||0));save.points-=cost;wearOut(c);toast('维修完成')}break
   }
   case 'section':if(page=='tune'&&section==1&&tune&&ratiosError())return toast(ratiosError());section=j;break;
-  case 'stage':case 'rubber':case 'preset':case 'applyTune':case 'defaultTune':case 'smooth':case 'tryout':return tuneAction(act,v);
+  case 'diffMode':case 'stage':case 'rubber':case 'preset':case 'applyTune':case 'defaultTune':case 'smooth':case 'tryout':return tuneAction(act,v);
   case 'lesson':return lessonStart(j);
   case 'nextBrief':if(++lessonStep>=2)return completeLesson();break;
   case 'skipLesson':leaveRace();return go('school');
@@ -240,7 +242,7 @@ function action(code){
   case 'bench':return benchmark();
   case 'retry':{
    let r=race;leaveRace();if(r.mode=='school')return lessonStart(lesson);
-   return begin(r.id,r.mode,r.practice?r.me.c:car())
+   return begin(r.origin??r.id,r.mode,r.practice?r.me.c:car())
   }
   case 'abandon':{let p=race.mode=='school'?'school':'home';leaveRace();return go(p)}
   case 'respawn':resetAction(true);return pause(false);

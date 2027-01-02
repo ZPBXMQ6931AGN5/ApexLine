@@ -38,7 +38,7 @@ function miniMap(r,x,y,size){
  function at(p){let X=p.x-center.x,Z=p.z-center.z;return [(X*cos(rot)+Z*sin(rot))*k,(X*sin(rot)-Z*cos(rot))*k]}
  ctx.save();ctx.translate(x,y);ctx.beginPath();ctx.arc(0,0,size*.5,0,TAU);ctx.clip();rect(-size/2,-size/2,size,size,'rgba(7,15,26,.61)');
  ctx.beginPath();ctx.lineJoin='round';
- if(opts.map==1){let rad=305/opts.zoom;for(let d=-rad;d<=rad;d+=6)ctx.lineTo(...at(road.sample(r.me.s+d)))}
+ if(opts.map==1){let rad=305/opts.zoom;for(let d=-rad;d<=rad;d+=6)if(!road.point||r.me.s+d>=-78&&r.me.s+d<=road.len+52)ctx.lineTo(...at(road.sample(r.me.s+d)))}
  else{for(let p of pts)ctx.lineTo(...at(p));if(road.laps>1)ctx.closePath()}
  ctx.lineWidth=7;ctx.strokeStyle='#132235';ctx.stroke();ctx.lineWidth=3.7;ctx.strokeStyle='#e9f3ff';ctx.stroke();
  for(let f of road.forks){
@@ -56,7 +56,7 @@ function miniMap(r,x,y,size){
   let [x,y]=at(road.sample(z.s));rect(x-5,y-2,10,4,'#ff5741')
  }
  for(let b of r.all.slice(1)){
-  if(b.removed||b.wait||b.dir&&abs(roadGap(r.me.s,b.s,road.len))>(opts.map===1?370:480))continue;
+  if(b.removed||b.wait||b.dir&&abs(roadGap(r.me.s,b.s,road.point?0:road.len))>(opts.map===1?370:480))continue;
   let p=road.pos(b.s,b.x,0,b.branch),[x,y]=at({x:p[0],z:p[2]});
   if(!b.alive){dotAt(x,y,6,'#ffac27');hudText('!',x,y+1,11,'#121822','center')}
   else if(b.kind=='cop'){rect(x-4,y-4,8,8,opts.color?'#ffe45c':sin(showTime*17)>0?'#2486ff':'#ff3543')}
@@ -101,10 +101,10 @@ function gauge(b,x,y,small){
 }
 function weather(r,w,h){
  let id=terrainId(r.id),t=r.time;
- if((r.road.wet||id==9||id==4)&&r.road.sample(r.me.s,r.me.branch).zone!="T"){
+ if(((r.rain??r.road.wet)>.03||id==9||id==4)&&r.road.sample(r.me.s,r.me.branch).zone!="T"){
   let snow=id==8,dust=id==4||id==9;
   ctx.strokeStyle=snow?'#f9ffffd4':dust?'#ffb0638a':'#cceaff6e';ctx.lineWidth=snow?2.5:1.15;ctx.beginPath();
-  for(let j=0;j<80+quality*60;j++){
+  for(let j=0;j<(80+quality*60)*(dust?1:sat((r.rain??r.road.wet)*1.5,.1,1));j++){
    let x=wrap(j*469.92+t*(snow?-32:dust?150:-169),w),y=wrap(j*j*173.913+t*(snow?91:dust?19:820),h);
    ctx.moveTo(x,y);ctx.lineTo(x+(dust?4:-2),y+(snow?2:dust?.4:13))
   }
@@ -117,10 +117,10 @@ function weather(r,w,h){
 }
 function windshield(r,w,h){
  let road=r.road,id=terrainId(r.id),b=r.me;
- if(!road.wet&&id!=4&&id!=9||road.sample(b.s,b.branch).zone=='T')return;
+ if(!(r.rain??road.wet)&&id!=4&&id!=9||road.sample(b.s,b.branch).zone=='T')return;
  ctx.save();ctx.translate(w*.5,0);ctx.scale(h/760,h/760);
  ctx.beginPath();ctx.moveTo(-326,135);ctx.lineTo(722,135);ctx.lineTo(449,432);ctx.lineTo(-156,432);ctx.closePath();ctx.clip();
- let rain=road.wet&&id!=8,snow=id==8,t=r.time;
+ let rain=(r.rain??road.wet)&&id!=8,snow=id==8,t=r.time;
  ctx.strokeStyle=rain?'#e1eeff59':snow?'#f2fcffb8':'#ffbd685f';ctx.lineWidth=snow?2.4:1.1;ctx.beginPath();
  for(let i=0;i<68+quality*32;i++){
   let x=wrap(i*301.1+t*(rain?-95:snow?-30:140),1050)-326,y=135+wrap(i*i*139.27+t*(rain?768:snow?86:26),300);
@@ -212,13 +212,14 @@ function hudDraw(r){
   ctx.strokeStyle='#0a1016';ctx.lineWidth=6;ctx.strokeRect(a-2,c-2,d+4,e+4);
   ctx.strokeStyle='#6c7b86';ctx.lineWidth=1.4;ctx.strokeRect(a,c,d,e)
  }
+ if(r.me.sprayMist>.04){let spray=ctx.createLinearGradient?.(0,h*.31,0,h*.77);if(spray){spray.addColorStop(0,'#b4cfdf00');spray.addColorStop(1,'rgba(201,221,233,'+r.me.sprayMist*.38+')');ctx.fillStyle=spray;ctx.fillRect(0,h*.31,w,h*.46)}}
  let x=27,y=26,pad=small?146:184,dmg=max(0,...Object.values(b.damage)),warnHeat=q.ev?b.bt>=q.t.thermal||b.et>87:b.temp>108;
  if(small)pad=150;
  rect(x,y,small?176:237,small?100:122);rect(x,y,4,small?100:122,accent);
  hudText(r.practice?training?'训练':road.root?L('跑山','RUN'):'练习':r.pos,x+16,y+31,r.practice?(english()&&!training?20:24):37,'white','left','italic 900');
  if(!r.practice)hudText('/ '+r.field.length,x+46,y+35,18,dim);
  if(!training)hudText(road.laps==1?round(sat((b.s-road.start)/(road.finish-road.start))*100)+'%':'圈 '+min(road.laps,b.lap+1)+' / '+road.laps,x+(small?99:137),y+30,18,'#fff');
- hudText(clock(r.time+r.penalty),x+16,y+69,small?22:28,'#fff','left','italic 800');
+ hudText(r.flying&&b.launchAt==null?L('出场圈','OUT LAP'):clock(eventTime(r)+r.penalty),x+16,y+69,small?22:28,'#fff','left','italic 800');
  if(!small&&r.trial)hudText(r.trial.best?L('个人最佳  ','Best   ')+clock(r.trial.best):L('首次完赛  +250 P','First finish   +250 P'),x+16,y+103,14,dim);
  else if(!small&&!training)hudText('差值  '+(r.delta==null?'—':(r.delta>0?'+':'')+r.delta.toFixed(3))+'   ·   CP '+min(b.cp,road.nCP*road.laps)+'/'+road.nCP*road.laps,x+16,y+103,14,r.delta<0?mint:dim);
  let heatY=y+(small?106:130)+(road.stint?34:0);
@@ -247,11 +248,11 @@ function hudDraw(r){
    hudText(L('地图','MAP'),mapX,mapY,13,'white','center')
   }
  }
- let wreck=r.drivers.find(o=>o!==b&&!o.alive&&!o.removed&&o.branch==b.branch&&roadGap(b.s,o.s,road.len)>0&&roadGap(b.s,o.s,road.len)<max(90,b.v*4.5));
+ let wreck=r.drivers.find(o=>o!==b&&!o.alive&&!o.removed&&o.branch==b.branch&&roadGap(b.s,o.s,road.point?0:road.len)>0&&roadGap(b.s,o.s,road.point?0:road.len)<max(90,b.v*4.5));
+ let cards=[],notices=[];
  if(wreck){
-  let gap=roadGap(b.s,wreck.s,road.len);
-  rect(w*.5-139,153,278,32,'#e8ac35');
-  hudText('⚠   '+L('前方事故','Accident ahead')+'   '+shortDist(gap),w*.5,169,16,'#171911','center','bold',264)
+  let gap=roadGap(b.s,wreck.s,road.point?0:road.len);
+  cards.push([L('前方事故','Accident ahead')+'  '+shortDist(gap),true])
  }
  if(r.open&&!opts.tel&&(!small||h>524)){
   let at=heatY+(r.police.length?48:2),wBox=small?176:237;
@@ -269,7 +270,8 @@ function hudDraw(r){
   let wd=min(w*.29,420),py=mirror?9:26;rect(w*.5-wd/2,py,wd,5,'#111e2c7a');rect(w*.5-wd/2,py,wd*sat((b.s-road.start)/(road.finish-road.start)),5,accent);
   let dist=max(0,road.distance(b.s,road.checkpoint(b.cp),b.branch)),p=road.sample(b.s,b.branch),s=wrap(b.s,road.len),f=road.forks.find(t=>t.start-s>0&&t.start-s<320),grade=round(100*p.grade);
   let zone={T:'隧道',A:p.f?.short?'近道':'绕行',B:'桥梁',V:'高架'}[p.zone];
-  let msg=(road.root||road.altitude?shortDist(b.alt)+' ALT':km(b.metres))+'　'+(zone||(road.strip?2:round(p.lanes))+' 车道')+'　'+(grade>0?'+':'')+grade+'%';
+  const stats=km((r.offset||0)+b.metres)+(road.mod||road.root||road.altitude?'  ·  ALT '+round(b.alt)+' m':'');
+  let msg=stats+ '　'+(zone||(road.strip?2:round(p.lanes))+' 车道')+'　'+(grade>0?'+':'')+grade+'%';
   let topY=mirror?h*.137:small?75:77;
   if(f){
    let delta=round(abs(f.diff)),dir=f.side==1?'靠右 ↗':'↖ 靠左';
@@ -277,7 +279,11 @@ function hudDraw(r){
   }else if(p.branch&&p.f.end-s<180)msg='前方合流　'+ceil(road.distance(s,p.f.end,b.branch))+' m　'+(p.f.side>0?'向左 ↖':'向右 ↗');
   else if(p.branch)msg=p.f.title+'匝道　'+km(road.distance(s,p.f.end,b.branch))+' 后合流';
   let warning=f||p.branch;
-  let boxW=warning?288:224;
+  const last=r.sectors?.at(-1);
+  if(!warning&&last&&eventTime(r)-last.seconds<4)msg=stats+'   S'+last.n+'  '+clock(last.delta);
+  else if(road.point&&!warning)msg=routeCode(r.id)+'   '+msg;
+  let boxW=min(w*.43,warning?320:road.mod||road.root?352:237);
+  if(warning&&(road.mod||road.root)){rect(w/2-boxW/2,topY+30,boxW,22);hudText(stats,w/2,topY+41,13,mint,'center','bold',boxW-12)}
   rect(w/2-boxW/2,topY,boxW,28,warning?'#075f53ef':'#112237bb');
   hudText(msg,w/2,topY+14,warning?15:14,warning?'#ecfff7':'#d9e8f4','center','bold',boxW-12);
   if(!mirror){rect(w/2-101,36,202,32,'#0c192b9c');hudText((b.cp==road.nCP*road.laps?'终点':'检查点')+'  '+(opts.unit?km(dist):(road.strip?round(dist):ceil(dist))+' m'),w/2,52,16,'white','center')}
@@ -293,34 +299,39 @@ function hudDraw(r){
    let txt=a+'   '+(dx>3?shortDist(dx):L('当前','NOW'))+(c&&!block?'   /   '+spd(v)+' '+sUnit():'');
    let warning=block||c&&b.v*3.6>v*1.06;
    if(block||c){
-    rect(w*.5-138,111,276,35,warning?'#ab391eee':'#0d2236e3');
-    hudText(dir>0?'❯❯':'❮❮',w*.5-111,129,18,'white','center');hudText(txt,w*.5+19,129,16,'white','center','bold',220)
+    notices.push([(dir>0?'❯❯  ':'❮❮  ')+txt,warning])
    }
    if(patch){
-    let y=c||block?149:111;
-    rect(w*.5-116,y,232,25,'#352513ed');
-    hudText(roadSkin[patch.type][+english()]+(s<patch.start?'  ·  '+shortDist(patch.start-s):''),w*.5,y+13,14,'#ffcb76','center')
+    notices.push([roadSkin[patch.type][+english()]+(s<patch.start?'  ·  '+shortDist(patch.start-s):''),true])
    }
   }
   ctx.restore()
  }
  let foot=(deckHeight() +max(deckBottom(),touchSafe)+10)/scale;
- let gX=small?w-114:w-162,gY=small?h-foot-83:h-151;
+ let gX=small?w-114:w-162,gY=small?h-(max(deckBottom(),touchSafe)+(opts.buttons?deckHeight():min(168,max(54,H*(q.mt||q.nos?.28:.166))))+9)/scale-83:h-151;
  if(cabin&&w/h>1.04)cluster(r,w,h);else gauge(b,gX,gY,small);
- let ys=small?h-foot-99:h-136,xx=small?27:36;
+ let ys=small?h-foot-105:h-142,xx=small?27:36;
  stintHUD(r,w,h,ys,small);
  ctx.save();ctx.translate(xx,ys);if(small)ctx.scale(.985,.985);
- rect(0,0,255,small?99:113);
+ rect(0,0,255,small?105:118);
+ let energy=q.ev?b.soc:b.fuel/b.tank;
+ rect(0,small?101:114,255*energy,4,energy<.2?orange:mint);
  let values=[[b.gas,'油门',mint],[b.brake,'刹车',accent],...(q.mt?[[b.inp.clutch,'离合','#cab6ff']]:[])];
  values.forEach(([v,k,color],i)=>{let y=17+i*21;hudText(k,13,y,13,dim,'left','bold',45);rect(61,y-4,128,8,'#566172');rect(61,y-4,v*128,8,color);hudText(round(v*100)+'%',237,y,13,'white','right')});
  let by=q.mt?(small?75:81):63;
  hudText((q.ev?L('电池 ','Batt ')+round(b.bt):'水温 '+round(b.temp))+'°C',12,by,14,warnHeat?orange:'white','left','bold',76);
- hudText('损伤 '+round(dmg)+'%',124,by,14,dmg>50?orange:'white','center');
- hudText(q.ev?'回收 '+round(b.regen)+' kW':b.retard>.1?L('发动机制动 ','Overrun ')+round(b.retard)+' kW':q.e.turbo?(b.boost*1.15).toFixed(1)+' bar':round(b.torque)+' Nm',240,by,14,'white','right','bold',89);
+ hudText('损伤 '+round(dmg)+'%',121,by,13,dmg>50?orange:'white','center','bold',64);
+ hudText(q.ev?'SoC '+round(b.soc*100)+'%':b.fuel.toFixed(1)+' L',245,by,13,'white','right','bold',82);
  aidStrip(b,by+(small?16:19));
  ctx.restore();
- if(opts.tel){
-  let tx=x,ty=heatY+(r.police.length?48:5);rect(tx,ty,259,192);
+ let telemetryTop=heatY+(r.police.length?48:5),room=ys-telemetryTop-(q.nos?46:8);
+ const messageRows=sat(floor((room-69)/30),1,3);
+ telemetryTop+=messageRows*30;room-=messageRows*30;
+ const compactTel=room<224;
+ if(opts.tel&&room>57){
+  ctx.save();ctx.translate(x,telemetryTop);
+  let factor=min(1,(room-8)/(compactTel?84:253));ctx.scale(factor,factor);
+  let tx=0,ty=0;rect(tx,ty,259,compactTel?84:253);
   [fps.toFixed(0)+' FPS  ·  '+round(b.torque)+' N·m  ·  '+(q.mt?'离合 '+round(b.cl*100)+'%':q.g.type=='DCT'?'离合 '+round(b.clTemp)+'°C':q.g.name),
   '纵向 '+(b.ax/9.81).toFixed(2)+' G　侧向 '+(b.ay/9.81).toFixed(2)+' G',
   '滑移 '+b.wheels.map(l=>round(l.slip*100)+'%').join('  '),
@@ -328,17 +339,39 @@ function hudDraw(r){
   q.ev?L('电控 ','Ctrl ')+round(b.et)+'°C　电池 '+round(b.bt)+'°C':'换挡 '+round(q.g.shift*1000)+' ms　容量 '+q.g.limit+' Nm',
    L('制动力 ','Braking ')+round(b.fade*100)+'%  ·  '+(q.ev?L('回收 ','Regen ')+round(b.regen)+' kW':L('离合 ','Clutch ')+round(b.clTemp)+'°C / '+round(b.damage.clutch||0)+'%'),
    L('下压力 ','Downforce ')+round(b.downforce)+' N  ·  '+L('发动机制动 ','Overrun ')+round(b.retard)+' kW',
-   'ALT '+round(b.alt)+' m · '+L('空气 ','Air ')+round(b.air*100)+'% · '+(q.ev?'EV':L('进气 ','Intake ')+round(b.breathing*100)+'%')].forEach((s,j)=>hudText(s,tx+11,ty+17+j*23,13,'#d6e2ed','left','bold',238))
+   'ALT '+round(b.alt)+' m · '+L('空气 ','Air ')+round(b.air*100)+'% · '+(q.ev?'EV':L('进气 ','Intake ')+round(b.breathing*100)+'%'),
+    L('胎温 ','Tyre °C ')+b.wheels.map(a=>round(a.heat)).join(' / '),
+    'psi  '+b.wheels.map(a=>a.psi.toFixed(1)).join(' / '),
+    L('磨耗 ','Wear ')+b.wheels.map(a=>round(a.wear)+'%').join(' / '),
+    (q.ev?'SoC '+round(energy*100)+'%':b.fuelRate.toFixed(1)+' L/h')+'  ·  '+round(b.runningMass)+' kg  ·  '+b.film.toFixed(1)+' mm',
+    L('前轴 ','Front ')+round(b.frontDrive*100)+'%  ·  '+L('风 ','Wind ')+b.wind.toFixed(1)+' m/s'].filter((s,j)=>!compactTel||j>=8&&j<=11).forEach((s,j)=>hudText(s,tx+11,ty+12+j*19,13,'#d6e2ed','left','bold',238))
+  ctx.restore()
  }
- let issues=faults(b),msg=b.stall?'熄火 · '+(usingPad()?padKey('reset'):isTouch()?'轻点复位':keyText('reset'))+' 重新点火':b.h&&abs(b.h)>1.68||b.v< -1?'逆行':r.busted>0?'正在被截停！':b.alertT>0?b.alert:b.launch?'弹射准备完成':warnHeat?'温度过高 · 收油降温':b.fade<.86?L('制动衰减 · 剩余 ','Brake fade · ')+round(b.fade*100)+'%':b.clSlip>.15?L('离合打滑 ','Clutch slip ')+round(b.clTemp)+'°C':b.bTemp>390?'刹车高温':b.limp?'降功率保护':issues[0]||((dmg>48)?'部件磨损严重':'');
- if(msg){let ty=training?h*.58:max(196,h*(road.stint?.315:.26));rect(w/2-185,ty-20,370,39);hudText(msg,w/2,ty,18,orange,'center','bold',346)}
+ let issues=faults(b),msg=b.flipped?L('侧翻 · 长按复位','Rolled · Hold Reset'):b.airborne&&b.airTime>.17?L('腾空','Airborne'):b.stall?'熄火 · '+(usingPad()?padKey('reset'):isTouch()?'轻点复位':keyText('reset'))+' 重新点火':b.h&&abs(b.h)>1.68||b.v< -1?'逆行':r.busted>0?'正在被截停！':b.alertT>0?b.alert:b.launch?'弹射准备完成':warnHeat?'温度过高 · 收油降温':b.fade<.86?L('制动衰减 · 剩余 ','Brake fade · ')+round(b.fade*100)+'%':b.clSlip>.15?L('离合打滑 ','Clutch slip ')+round(b.clTemp)+'°C':b.bTemp>390?'刹车高温':b.limp?'降功率保护':issues[0]||((dmg>48)?'部件磨损严重':'');
+ if(msg)cards.push([msg,true]);
+ if(energy<.16)cards.push([q.ev?L('电量低','Low charge'):L('燃油不足','Low fuel'),true]);
+ if(abs(b.wind)>5)notices.push([L('横风 ','Crosswind ')+(b.wind>0?'→ ':'← ')+abs(b.wind).toFixed(1)+' m/s',false]);
+ else if(b.draft>.3)notices.push([L('尾流减阻 ','Slipstream ')+round(32*b.draft)+'%',false]);
+ cards.push(...notices);
+ let noticeY=heatY+(r.police.length?48:2)+(r.open&&!opts.tel&&(r.hazard||r.passAt&&r.time-r.passAt<2.45)?36:0);
+ let noticeW=small?min(235,w*.277):254;
+ if(opts.tel)noticeY=telemetryTop-messageRows*30;
+ const space=ys-(q.nos?38:6)-noticeY;
+ const beside=space<28||noticeY>h*.36;
+  if(beside){x=small?220:272;noticeY=28;noticeW=min(207,max(102,w*.5-x-182));if(noticeW<145){noticeY=110;noticeW=min(184,w*.45-x)}}
+ let count=min(cards.length,max(1,floor((ys-noticeY-(q.nos?38:6))/30)),beside?1:opts.tel?messageRows:3);
+ for(let j=0;j<count;j++){
+  let [label,hot]=cards[j],top=noticeY+j*30,clr=hot?'#ffae66':'#c4f5ff';
+  rect(x,top,noticeW,27,'#0a1422ed');rect(x,top,3,27,clr);
+  hudText(label,x+11,top+14,14,clr,'left','bold',noticeW-19)
+ }
  if(r.countdown>-.74&&!training){
   let val=r.countdown<=0?'GO':min(3,ceil(r.countdown));
   ctx.shadowBlur=22;ctx.shadowColor='#10162099';hudText(val,w/2,h*.394,107,val=='GO'?accent:'white','center','italic 1000');ctx.shadowBlur=0;
   if(r.countdown>0){
    let first=usingPad()?L('按 ','Press ')+padKey('up'):small?'按 ＋':'按 '+keyText('1',true);
    let clutch=usingPad()?L('按住 ','Hold ')+padKey('clutch')+' + ':'踩离合，';
-   let launch=usingPad()?padKey('gas')+L(' 油门  ·  ',' Throttle  ·  ')+padKey('brake')+L(' 刹车  ·  转向 ',' Brake  ·  Steer ')+steerKeys():small?'按住油门，上滑全行程':keyText('gas')+' 加速  ·  '+keyText('deep')+' 全行程  ·  '+keyText('cam')+' 视角';
+   let launch=usingPad()?padKey('gas')+L(' 油门  ·  ',' Throttle  ·  ')+padKey('brake')+L(' 刹车  ·  转向 ',' Brake  ·  Steer ')+steerKeys():small?opts.buttons?'按住油门，上滑全行程':L('上推加速 · 下拉刹车 · 左右转向','Up to accelerate · Down to brake · Tilt to steer'):keyText('gas')+' 加速  ·  '+keyText('deep')+' 全行程  ·  '+keyText('cam')+' 视角';
    hudText(r.drag?L('绿灯起跑　·　保持左侧车道','Launch on green · Stay on the left')+(q.mt&&b.n===0?L('　·　先挂 1 挡',' · Select 1st gear'):''):q.mt?(b.n>0?'手动挡 · 已挂入 '+b.n+' 挡':'手动挡 · '+(b.a.autoClutch?'':clutch)+first+' 挂入 1 挡'):launch,w/2,h*.505,18,'white','center','bold',w*.52)
   }
  }

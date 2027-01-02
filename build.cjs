@@ -8,9 +8,9 @@ const { version } = require('./package.json');
 const source = name => path.join(__dirname, 'src', name);
 const read = name => fs.readFileSync(source(name), 'utf8').replaceAll('\r\n', '\n');
 const modules = [
-  'core', 'handling', 'physics', 'pass', 'tracks', 'traffic', 'trial', 'locale',
+  'core', 'handling', 'dynamics', 'physics', 'pass', 'tracks', 'traffic', 'trial', 'locale',
   'render', 'cars', 'districts', 'signs', 'landscape', 'scenery', 'effects', 'world',
-  'ui', 'tuning', 'options', 'flow', 'input', 'controller', 'devices', 'hud', 'audio', 'mods', 'main'
+  'ui', 'tuning', 'options', 'flow', 'input', 'controller', 'devices', 'hud', 'audio', 'mods', 'routes', 'main'
 ];
 
 const js = modules.map(name => read(name + '.js')).join('\n');

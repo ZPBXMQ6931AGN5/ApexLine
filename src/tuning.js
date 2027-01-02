@@ -87,15 +87,19 @@ function tunePage(){
  <table><thead><tr><th>挡位</th><th>齿比</th>${g.eDrive?'<th>效率</th>':''}<th>极速 ${sUnit()}</th><th>建议升挡 ${sUnit()}</th></tr></thead><tbody>${t.ratios.map((v,i)=>`<tr><td>${i+1}</td><td>${q.fixed?L('固定 ','Fixed ')+v.toFixed(2):`<input aria-label="${i+1} 挡" type="number" min=".25" max="7" step=".01" value="${v}" data-num="gr${i}">`}</td>${g.eDrive?`<td>${(gearEfficiency(g,i+1)*100).toFixed(1)}%</td>`:''}<td id="v${i}">${spd(vmax(q,i))}</td><td id="s${i}">${i==g.n-1?'—':spd(shiftAt(q,i))}</td></tr>`).join('')}</tbody></table>
  <small>${q.g.pack&&q.g.eDrive?L('电机直连 · 自动换挡按电机功率与齿比计算。','Direct drive · Shift timing follows motor power and gear ratios.'):q.g.eDrive?'D 挡轻踩二挡起步，深踩或陡坡按需使用一挡。S 挡一挡起步并延迟升挡，M 挡可直选 1–4 挡。表内为 D 挡全油门升挡点，倒挡由电机反转。':g.adapter?'这款 4AT 主要用于电机。燃油机通过液力变矩器适配，换挡较慢，传动损耗较大。倒挡固定 3.31。':q.fixed?'单速电驱无离合，倒挡由电机反转实现。':'倒挡固定 3.31。低挡数值应大于高挡。'}${g.type=='CVT'?'表格为 M 模式的模拟挡。':''}</small>`;
  if(section==2)body=`<h3>${tune.drive} · 底盘几何</h3><div class="row">${['公路','弯道','湿地'].map((s,j)=>btn(s,'preset:'+j)).join('')}</div>${ranges(tune).map(([k,l,lo,hi,d,u,h])=>sl(k,l,lo,hi,d,u,h)).join('')}<div class="row"><b>轮胎配方</b>${tabs(parts[tune.gear.tyre].level?['公路','热熔','雨胎']:['公路','热熔'],t.rubber,'rubber')}</div><small>热熔胎适合干燥铺装路面，赛用雨胎提高湿滑路面的抓地力。</small>`;
+ if(section==2)body+=`<h3>${L('差速器与轮胎','Differential & tyres')}</h3>${tabs([L('开放','Open'),L('限滑','LSD'),L('扭矩矢量','Vectoring')],t.diff,'diffMode')}
+ ${sl('psi',L('冷胎压','Cold pressure'),20,48,1,'psi')}${sl('camber',L('静态外倾角','Static camber'),-6,2,.1,'°')}${sl('toe',L('单轮前束角','Toe per wheel'),-1,1,.05,'°')}
+ <small>${L('正前束提高直线稳定性。限滑减少空转损失，扭矩矢量还会分配左右轮驱动力来修正转向。','Positive toe adds straight-line stability. LSD reduces wheelspin losses. Vectoring also adjusts left/right torque for yaw control.')}</small>`;
  return screen('调校中心','performance lab',`<div class="split">${panel(body)}<div class="stack">${panel(`<h3>${frames[car().frame].name}　性能预估</h3><div id="metrics" class="stack">${estimates()}</div><p>加速采用平路全油门模拟。${q.mt?`一挡起步、自动离合，按轮上牵引力择机升挡。`:""}极速按传动上限和阻力估算。路况、温度和车损会改变实际表现。</p><div class="actions">${btn('本页恢复原厂','defaultTune')}${btn('保存调校','applyTune','primary')}</div>${btn('试车场练习','tryout')}`)}</div></div>`,tabs([e.ev?'电驱调校':'发动机台架','变速箱','底盘'],section,'section'))
 }
 function tuneAction(action,v){
  let {e,t,q}=dynoData();
- if(action=='stage'){
+ if(action=='diffMode')t.diff=+v;
+ else if(action=='stage'){
   if(e.ev)return;let data=stageData(e,+v);if(!data)return;
   Object.assign(t,data)
  }else if(action=='defaultTune'){
-  let d=stockTune(e,q.g),keyGroups=[['curve','threshold','lag','regen','tor','power','thermal','discharge'],['fd','ratios'],['spring','damp','ride','bar','balance','width','rubber','steer','split','incidence']];
+  let d=stockTune(e,q.g),keyGroups=[['curve','threshold','lag','regen','tor','power','thermal','discharge'],['fd','ratios'],['spring','damp','ride','bar','balance','width','rubber','steer','split','incidence','diff','psi','camber','toe']];
   for(let k of keyGroups[section])tune.t[k]=d[k]
  }
  else if(action=='smooth'){

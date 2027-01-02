@@ -18,8 +18,8 @@ function recordSlide(r){
  if(tail.length>330)tail.shift()
 }
 function slideParticles(r){
- let wrecks=r.drivers.filter(b=>!b.alive&&!b.removed&&b.damage.body>74&&abs(roadGap(r.me.s,b.s,r.road.len))<min(range,250));
- let sparks=r.all.filter(b=>b.flash>0&&b.strike>.08&&!b.removed&&abs(roadGap(r.me.s,b.hitS,r.road.len))<100);
+ let wrecks=r.drivers.filter(b=>!b.alive&&!b.removed&&b.damage.body>74&&abs(roadGap(r.me.s,b.s,r.road.point?0:r.road.len))<min(range,250));
+ let sparks=r.all.filter(b=>b.flash>0&&b.strike>.08&&!b.removed&&abs(roadGap(r.me.s,b.hitS,r.road.point?0:r.road.len))<100);
  if(!r.trail?.length&&!wrecks.length&&!sparks.length)return;
  let g=new Geo(),prev,alpha=quality?1:.74;
  for(let [i,t] of (r.trail||[]).entries()){

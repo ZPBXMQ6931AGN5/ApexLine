@@ -42,7 +42,7 @@ function roadFeatures(pts,pt,id,seg,goal){
  for(let i=0;i<pts.length;i++){
   let p=pts[i],bank=banks[i],blend=1;
   for(let j=-14;j<=14;j++){let o=pt(i+j);if(o.f||o.apron)blend=min(blend,ease(abs(j)/14))}
-  p.bank=bank*blend;
+  p.bank=(mapSpecs.get(id)?.bank?Math.tan(profileValue(mapSpecs.get(id).bank,p.s)*PI/180):bank)*blend;
   if(p.alt){p.alt.bank=0;p.alt.skin=0}
   p.skin=0
  }
@@ -77,7 +77,7 @@ function sectorRoad(root,index){
     turns:root.turns.filter(c=>c.start>=start&&c.end<=end),forks:root.forks.filter(f=>f.end>start&&f.start<end)}
 }
 function roadAhead(road,b){
- let s=wrap(b.s,road.len),next=b.branch?null:road.turns.find(c=>c.end>=s&&c.start<s+max(178,abs(b.v)*4.9)),
+ let s=road.point?b.s:wrap(b.s,road.len),next=b.branch?null:road.turns.find(c=>c.end>=s&&c.start<s+max(178,abs(b.v)*4.9)),
  patch=b.branch?null:road.patches.find(z=>z.end>=s&&z.start<s+100);
  return {next,patch,s}
 }

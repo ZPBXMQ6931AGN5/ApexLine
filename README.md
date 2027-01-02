@@ -1,23 +1,32 @@
 # 弧线竞速 · APEX LINE
 
-**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.7.0/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
+**[在线游玩 · Play now](https://zpbxmq6931agn5.github.io/ApexLine/)**　·　**[下载单文件 · game.html](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/download/v1.8.0/game.html)**　·　[版本记录](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases)
 
 在跨海大桥上寻找超车机会，在山路连续发卡弯前降挡，或用同一辆车跑一场五圈耐力赛。游戏包含 16 条赛道和 30 条支路，支持中文和英文，可用键盘、触屏或手柄驾驶。
 
 A browser racing game with vehicle tuning, mountain time trials, endurance and drag racing. Choose **English** in the top bar. The online game and the standalone HTML use the same build. No installation or external assets are required to play.
 
-## v1.7.0 · 模组与驾驶
+## v1.8.0 · 触控、车辆与长路线
 
-[模组开发手册](MODDING.md)　·　[云上三线 SkyRoads.map](examples/SkyRoads.map)　·　[雪隼 Snowhawk.car](examples/Snowhawk.car)　·　[游戏及示例整包](https://zpbxmq6931agn5.github.io/ApexLine/ApexLine-v1.7.0.zip)
+- 左下角摇杆前推加速、后拉制动、左右转向，斜推可同时控制油门和方向。右手单独操作手刹。设置里也保留了分体按键。警告靠左上显示，模组驾驶同时显示行驶里程和海拔。
+- 新存档默认惯性保持，已有存档沿用原选择。在底盘调校里可设胎压、前束、外倾角和差速器。遥测显示逐轮热态胎压、温度和磨耗。
+- 燃油有重量，耗尽会失去驱动力。耐力赛可预约进站加油或充电。横风、尾流、水膜和车辆飞溅会改变驾驶表现。严重侧碰可能导致翻滚，长按复位可重新上路。
+- 试驾 [风脊联络线](examples/RidgeLink.map) 时选本地编号 0，可从海拔 3120 m 经 1 号路连续爬升至 3560 m。选 A 可练飞驰圈。另有可直接挂载的 [Summit.gpx](examples/Summit.gpx)。两条山路样例均属虚构。
 
-解压整包，在「设置 → 外部模组 → 选择并打开模组目录」选择游戏目录或独立的模组文件夹，勾选顶层的 `.map` 和 `.car`。在线版也能直接打开本地模组目录。网页只在本地处理文件。浏览器重开后需再选择目录，勾选状态会恢复。单文件可脱离模组直接玩。地图有 9 个挂载位，赛事页底部切换 0–9 页。车辆有 1 个挂载位，带 MOD 标记的项目位于商店各分类末尾。
+Push the left stick forward to accelerate or pull back to brake. Steer on either axis of the throttle range and use the separate handbrake on the right. Try Ridge Link for a linked climb and a flying lap, or open a local folder with a GPX track.
 
-在「单场比赛」或「自由练习」打开地图第 1 页，选 10 白岭天路，可在海拔 3180 米起步。11 河谷快线有同向交通和支路，1A 赤岩风场需要 180 积分解锁。购买雪隼 SH-1 车架、SH 1.8T 和 SH 6MT 共需 260 积分。可先导出存档再试车。
+## 安装模组
+
+[模组开发手册](MODDING.md)　·　[云上三线 SkyRoads.map](examples/SkyRoads.map)　·　[雪隼 Snowhawk.car](examples/Snowhawk.car)　·　[游戏及示例整包](https://zpbxmq6931agn5.github.io/ApexLine/ApexLine-v1.8.0.zip)
+
+解压整包，在「设置 → 外部模组 → 选择并打开模组目录」选择游戏目录或独立的模组文件夹，勾选顶层的 `.map`、`.gpx` 和 `.car`。在线版也能直接打开本地模组目录。网页只在本地处理文件。浏览器重开后需再选择目录，勾选状态会恢复。单文件可脱离模组直接玩。地图有 9 个挂载位，赛事页底部切换 0–9 页。车辆有 1 个挂载位，带 MOD 标记的项目位于商店各分类末尾。
+
+单独挂载 SkyRoads.map 后，在「单场比赛」或「自由练习」打开地图第 1 页，选 10 白岭天路，可在海拔 3180 米起步。11 河谷快线有同向交通和支路，1A 赤岩风场需要 180 积分解锁。购买雪隼 SH-1 车架、SH 1.8T 和 SH 6MT 共需 260 积分。可先导出存档再试车。
 
 - **车损**按车头、车尾、左侧和右侧记录变形。破损会影响风阻、散热、尾翼效率或方向稳定性。维修车体修复外形，其余部件分开结算。
 - **高海拔**降低空气密度。自然吸气发动机动力下降，增压可部分补偿。电机没有进气损失，轮上表现仍受散热和风阻影响。
 - **路面提示**随路况出现限速数字、慢行标线、车距确认线和过街预告。隧道内采用白实线和反光道钉。封闭试车场保留赛车标记。
-- **转向模式**在「设置 → 驾驶辅助」选择。默认车道保持。中心保持瞄准整幅道路中心，双向道路上要留意对向车流。惯性保持沿道路方向抑制横摆，不指定横向位置。
+- **转向模式**在「设置 → 驾驶辅助」选择。默认惯性保持。中心保持瞄准整幅道路中心，双向道路上要留意对向车流。惯性保持沿道路方向抑制横摆，不指定横向位置。
 
 To load local mods, unpack the bundle, choose **Settings → Mods → Open mod folder** and select the folder containing your packages. Tick a map or car pack. Re-select the folder after reopening the game. The game also runs standalone.
 
@@ -56,6 +65,10 @@ Steer to override lane keeping and release to hold the new lane. Brake assist sl
 - 直线竞速可选 ¼ 英里、½ 英里或 1 公里。按绿灯起步，留在左侧车道，每个距离独立计时。
 - 车库提供 7 款燃油发动机、5 款电机和 10 款变速箱。调整尾翼攻角时可在遥测中查看下压力，也可观察离合器温度、制动衰减和发动机制动功率。
 
+## 物理与地图的适用范围
+
+物理以道路里程、横向位移和车头角为水平坐标。车身有独立垂向速度、侧倾和俯仰，四个接触点按载荷、行程和阻尼提供支撑。腾空时失去轮胎力，着地冲击和翻滚会增加损伤。轮胎使用带松弛的组合滑移近似，气压和抓地参数用于游戏平衡。引擎没有任意地形上的六自由度刚体碰撞、完整悬挂连杆或实测轮胎标定。近距离车流使用车辆物理，远处车流采用简化跟车。长地图以赛段为单位加载，段间会切换场景并重新生成道路交通。
+
 ## 从源码构建 · Build from source
 
 使用近期版本的 Node.js 和 npm。在项目根目录执行以下命令，无需安装依赖。
@@ -76,15 +89,15 @@ npm run grid -- 2 8 12
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/core.js`、`src/physics.js`、`src/handling.js` | 零件、传动、轮胎、损耗和车辆动力学 |
+| `src/core.js`、`src/dynamics.js`、`src/physics.js`、`src/handling.js` | 零件、传动、轮胎、损耗和车辆动力学 |
 | `src/tracks.js`、`src/traffic.js`、`src/pass.js`、`src/trial.js` | 路线、交通、对手、赛事和计时 |
 | `src/render.js`、`src/world.js`、`src/cars.js` | WebGL 2 着色器、场景和车辆建模 |
 | `src/ui.js`、`src/hud.js`、`src/input.js`、`src/controller.js` | 界面、仪表和输入 |
-| `src/mods.js`、`examples/`、[开发手册](MODDING.md) | 模组校验、挂载、存档隔离与实例 |
+| `src/mods.js`、`src/routes.js`、`examples/`、[开发手册](MODDING.md) | 模组校验、挂载、存档隔离与实例 |
 | `src/audio/loop.mp3` | 游戏配乐，由 Sound 生成 |
 | `build.cjs`、`tests/` | 单文件打包和测试 |
 
-`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.7.0](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.7.0) 的 `game.html` 内容一致。
+`main` 存放源码。`gh-pages` 的 `index.html` 与 [v1.8.0](https://github.com/ZPBXMQ6931AGN5/ApexLine/releases/tag/v1.8.0) 的 `game.html` 内容一致。
 
 ## 使用许可
 

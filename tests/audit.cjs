@@ -1,6 +1,6 @@
 process.chdir(require('node:path').resolve(__dirname, '../src'));
 const fs=require('node:fs'),assert=require('node:assert/strict'),document={getElementById:()=>({getContext:()=>({})})};
-eval(['core','handling','physics','pass','tracks','render','cars','districts','signs','landscape','scenery','world'].map(k=>fs.readFileSync(k+'.js','utf8')).join('\n')+`
+eval(['core','handling','dynamics','physics','pass','tracks','render','cars','districts','signs','landscape','scenery','world'].map(k=>fs.readFileSync(k+'.js','utf8')).join('\n')+`
 let vertCount=0,instances=0,sections=0;
 Geo.prototype.upload=function(inst){
  if(inst){assert(inst.every(Number.isFinite));instances+=inst.length/4}

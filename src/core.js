@@ -55,7 +55,7 @@ const electricFour=Object.assign(parts.g9,{eDrive:true,effByGear:[.973,.979,.983
 const adaptedFour={...electricFour,eDrive:false,effByGear:null,fd:4.09,eff:.877,shift:.415,adapter:true};
 const boxFor=(e,g)=>g?.id=='g9'?(e&&!e.ev?adaptedFour:electricFour):g;
 const gearEfficiency=(g,n)=>g.effByGear?.[max(1,n)-1]??g.eff;
-const stockTune=(p=parts.e0,g=parts.g0)=>({curve:copy(p.curve||[]),lag:.42,threshold:2100,regen:45,tor:p.cap,power:p.kw,discharge:290,thermal:65,fourEV:!!boxFor(p,g).eDrive,fd:boxFor(p,g).fd,ratios:boxFor(p,g).ratios.slice(),spring:34,damp:3.2,ride:125,bar:20,balance:62,width:215,rubber:0,steer:15,split:45,incidence:8});
+const stockTune=(p=parts.e0,g=parts.g0)=>({curve:copy(p.curve||[]),lag:.42,threshold:2100,regen:45,tor:p.cap,power:p.kw,discharge:290,thermal:65,fourEV:!!boxFor(p,g).eDrive,fd:boxFor(p,g).fd,ratios:boxFor(p,g).ratios.slice(),spring:34,damp:3.2,ride:125,bar:20,balance:62,width:215,rubber:0,steer:15,split:45,incidence:8,psi:32,camber:-1,toe:0,diff:1});
 // Each preset is rebuilt from the manufacturer's curve, never from the last edit.
 const stageNames=['原厂','一阶','二阶','三阶'];
 function stageData(e,n){
@@ -116,7 +116,7 @@ const damageKeys=q=>['body','cool','eng','box','sus','brk','tyre',...(q.ev?['bat
 const assists={autoClutch:true,autoShift:true,abs:true,tcs:true,esc:true,steer:true,brake:false,launch:true};
 const defaultKeys={gas:'KeyW ArrowUp',brake:'KeyS ArrowDown',left:'KeyA ArrowLeft',right:'KeyD ArrowRight',deep:'Space',hand:'KeyH',nos:'KeyN',pit:'KeyI',clutch:'ShiftLeft',up:'NumpadAdd Equal KeyE',down:'NumpadSubtract Minus KeyQ',N:'Numpad0 Digit0',R:'NumpadDecimal KeyB',P:'Numpad9 KeyP',D:'NumpadEnter KeyF',S:'NumpadDivide KeyT',M:'NumpadMultiply KeyM',cam:'KeyC',reset:'KeyR',pause:'Escape',tel:'KeyV',map:'KeyZ'};
 for(let n=1;n<=8;n++)defaultKeys[n]='Numpad'+n+' Digit'+n;
-const options=()=>({a:{...assists},keys:{...defaultKeys},steering:0,difficulty:1,hillTraffic:1,practiceTraffic:1,ghost:true,quality:0,scale:100,distance:430,base:.5,sens:1,camera:0,map:0,zoom:1,tel:false,unit:0,ui:1,sub:true,color:false,touch:false,hideTouch:false,padDead:12,padLayout:0,padLinks:[],buzz:true,lang:0,vol:{master:72,engine:73,road:55,gear:60,siren:50,music:35}});
+const options=()=>({a:{...assists},keys:{...defaultKeys},steering:2,buttons:false,difficulty:1,hillTraffic:1,practiceTraffic:1,ghost:true,quality:0,scale:100,distance:430,base:.5,sens:1,camera:0,map:0,zoom:1,tel:false,unit:0,ui:1,sub:true,color:false,touch:false,hideTouch:false,padDead:12,padLayout:0,padLinks:[],buzz:true,lang:0,vol:{master:72,engine:73,road:55,gear:60,siren:50,music:35}});
 function fresh(){
  let c=makeCar(),items={},id=0;for(let part of ['e0','e1','g0','g1','sus0','brk0','tyre0'])items[++id]={part,wear:{}};
  c.refs={eng:1,box:3,sus:5,brk:6,tyre:7};
@@ -128,7 +128,7 @@ function acquire(id){save.items[++save.id]={part:id,wear:{}};return save.id}
 const slotOf=k=>k=='turbo'?'eng':k=='clutch'?'box':k;
 function wearOut(c){for(let k of Object.keys(c.damage)){let I=save.items[c.refs[slotOf(k)]];if(I)I.wear[k]=c.damage[k]}}
 function detach(c,k){
- wearOut(c);delete c.refs[k];delete c.gear[k];for(let d of Object.keys(c.damage))if(slotOf(d)==k)delete c.damage[d];
+ wearOut(c);if(k=='tyre')delete c.tireWear;delete c.refs[k];delete c.gear[k];for(let d of Object.keys(c.damage))if(slotOf(d)==k)delete c.damage[d];
 }
 function install(c,i){
  let it=save.items[i],p=parts[it.part],k=p.slot;
@@ -167,7 +167,7 @@ function migrate(input){
  if(!Array.isArray(s.unlocked)||s.unlocked.some(i=>!Number.isInteger(i)||i<10||i>15)||new Set(s.unlocked).size!==s.unlocked.length)throw Error('赛道授权错误');
  if(input.version<7&&Object.entries(input.settings?.keys||{}).some(([k,v])=>k!='nos'&&String(v).split(' ').includes('KeyN')))s.settings.keys.nos='';
  for(let k of ['modGarage','modLicenses'])if(s[k]!=null&&(typeof s[k]!='object'||Array.isArray(s[k])))throw Error('mod save');
- if(![0,1,2].includes(s.settings.steering))s.settings.steering=0;
+ if(![0,1,2].includes(s.settings.steering))s.settings.steering=2;
  if(![0,1,2].includes(s.settings.camera))s.settings.camera=0;
  if(![0,1].includes(s.settings.lang))s.settings.lang=0;
  if(![3,6,7,9].includes(s.hill)||![0,1,2].includes(s.stage))throw Error('设置错误');
@@ -183,6 +183,7 @@ function migrate(input){
   if(!Object.hasOwn(parts,it.part)||!validWear(it.wear)||+id>s.id||!Number.isSafeInteger(+id)||Number(id)<1||String(+id)!==id)throw Error('库存错误')
  }
  for(let c of s.cars){
+  if(!Array.isArray(c.tireWear)||c.tireWear.length!==4||!c.tireWear.every(x=>Number.isFinite(x)&&x>=0&&x<=100))delete c.tireWear;
   if(!Array.isArray(c.crush)||c.crush.length!==4||!c.crush.every(x=>Number.isFinite(x)&&x>=0&&x<=100))delete c.crush;
   if(!Number.isInteger(c.frame)||!validWear(c.damage)||!frames[c.frame]?.drive.includes(c.drive)||!/^#[a-f\d]{6}$/i.test(c.paint)||!c.refs||!c.damage)throw Error('车辆错误');
   for(let [k,x] of Object.entries(c.refs)){if(!Number.isInteger(x)||!Object.hasOwn(slots,k)||seen.has(x)||s.items[x]?.part!==c.gear[k]||parts[c.gear[k]].slot!==k||reason(c,parts[c.gear[k]]))throw Error('装备冲突');seen.add(x)}
@@ -197,6 +198,7 @@ function migrate(input){
   }
   if(!nums(c.t,Object.keys(t).filter(k=>typeof t[k]=='number'))||!Array.isArray(c.t.curve)||!Array.isArray(c.t.ratios)||!c.t.ratios.every(Number.isFinite))throw Error('调校参数错误');
   if(c.gear.eng&&c.t.curve.some((v,i)=>!Array.isArray(v)||v[0]!==t.curve[i]?.[0]||!Number.isFinite(v[1])||v[1]<0||v[1]>parts[c.gear.eng].cap))throw Error('动力曲线错误');
+  if(![0,1,2].includes(c.t.diff)||c.t.psi<20||c.t.psi>48||abs(c.t.toe)>1||abs(c.t.camber)>6)throw Error('Chassis');
   if(c.t.incidence<2||c.t.incidence>16||c.t.fd<2||c.t.fd>13||c.t.lag<=0||c.t.steer<1||c.t.spring<10||c.t.width<150||c.t.width>330||c.t.split<0||c.t.split>100)throw Error('调校范围错误');
   if(c.gear.box&&(!validRatios(c.t.ratios)||c.t.ratios.length!==t.ratios.length)||c.gear.eng&&c.t.curve.length!==t.curve.length||!Object.values(c.damage).every(x=>Number.isFinite(x)&&x>=0&&x<=100))throw Error('数据错误')
  }

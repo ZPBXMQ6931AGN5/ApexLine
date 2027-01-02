@@ -65,7 +65,9 @@ out vec4 outColor;
 uniform vec3 eye,fwd,tint,skycol,horizon,lightDir,suncol;
 uniform sampler2D labels,noiseMap,ridges,boards;
 uniform float fogdist,time,night,wet,brakes,biome,level,replay;
-uniform bool sky,studio,opposing,strip;
+uniform bool sky,studio,opposing,strip,unmarked;
+uniform vec3 surfaceColor,leaves;
+uniform float relief;
 float noise2(vec2 v){return texture(noiseMap,v).r;}
 float clouds(vec2 p){return .53*noise2(p*.004)+.26*noise2(p*.011)+.15*noise2(p*.023)+.06*noise2(p*.081);}
 vec3 skyAt(vec3 v){
@@ -79,7 +81,7 @@ vec3 skyAt(vec3 v){
  if(!studio&&v.y<.49){
   float a=atan(v.x,v.z)*.15915494+.5;
   vec4 terrain=textureLod(ridges,vec2(a,.5),0.);
-  vec3 h=terrain.rgb*.52;
+  vec3 h=terrain.rgb*.52*relief;
   vec3 base=mix(vec3(.20,.32,.34),vec3(.26,.32,.37),step(2.5,biome));
   if(biome==4.||biome==6.||biome==9.)base=suncol*vec3(.47,.34,.29);
   float rise=h.x-v.y;
@@ -121,7 +123,7 @@ void main(){
  env+=vec3(.65,.72,.79)*(1.-smoothstep(.003,.038,abs(y-.04+stripe)));
  if(!studio&&level>0.){
   float a=atan(r.x,r.z)*.15915494+.5;
-  float height=textureLod(ridges,vec2(a,.5),0.).g*.42;
+  float height=textureLod(ridges,vec2(a,.5),0.).g*.42*relief;
   env=mix(env,horizon*vec3(.34,.43,.47),.72*(1.-smoothstep(height-.05,height+.025,r.y))*shine);
   float rim=1.-smoothstep(.001,.026,abs(r.y-height));
   env+=suncol*.16*rim*shine;
@@ -199,6 +201,8 @@ void main(){
  bool yellow=opposing&&!ramp;
  // Do not take screen derivatives of a wrapped lane coordinate: its
  // discontinuities used to draw faint extra stripes in the wheel paths.
+ if(surfaceColor.r>=0.)c=mix(c,surfaceColor*(.75+2.1*c.r)+grain*.08,.78);
+ if(!unmarked){
  float outer=max(line(abs(offset)-lane,.076),line(abs(offset)-2.*lane,.076));
  float middle=line(offset,.078);
  float mark=outer*smoothstep(.43,.77,(w-x)/lane);
@@ -232,6 +236,7 @@ void main(){
  if(yellow&&biome!=4.){
   float stud=line(offset,.05)*line(mod(s,7.5)-3.75,.11);
   c=mix(c,vec3(1.,.84,.39),stud);
+ }
  }
  float occl=.63+.37*smoothstep(-1.63,1.21,edge);
  if(!tunnel){
@@ -316,9 +321,11 @@ void main(){
   c=C*(.59+.24*cos(uv.y*.52)+noise2(pos.xz*.12+pos.y*.22)*.11)*(1.-.35*seam);
   c+=vec3(.08,.087,.089)*smoothstep(0.,3.,k);
  }else if(M==21){
+  if(leaves.r>=0.)c=leaves*(.6+c.g*1.2);
   c*=.68+.46*noise2(pos.xz*.067+pos.y*.054)+.12*noise2(pos.xz*.29);
   c+=vec3(.038,.04,.005)*lit;
  }else if(M==38){
+  if(leaves.r>=0.)c=leaves*(.6+c.g*1.2);
   vec2 key=pos.xz+pos.y*vec2(.76,-.57);
   float leaf=noise2(key*.061);
   float mass=noise2(key*.013);
@@ -442,7 +449,7 @@ function startGL(){
   gl.attachShader(program,sh)
  }
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
- gl.useProgram(program);for(let k of 'eye right up fwd origin obj proj shift sky instances tint skycol horizon lightDir suncol fogdist time night wet brakes crush biome level studio opposing strip labels noiseMap ridges boards replay'.split(' '))loc[k]=gl.getUniformLocation(program,k);
+ gl.useProgram(program);for(let k of 'eye right up fwd origin obj proj shift sky instances tint skycol horizon lightDir suncol fogdist time night wet brakes crush biome level studio opposing strip unmarked surfaceColor leaves relief labels noiseMap ridges boards replay'.split(' '))loc[k]=gl.getUniformLocation(program,k);
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  let rng=randGen(262);for(let j of [0,1]){
   gl.activeTexture(gl.TEXTURE0+j);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());

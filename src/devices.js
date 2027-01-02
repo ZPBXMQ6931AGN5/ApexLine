@@ -438,9 +438,10 @@ function padLegend(){
  ].map(([name,key])=>line(name,key)).join('')
 }
 function deviceSettings(){
- const text=L('上滑踏板加深油门或制动，下滑减轻。按住方向键横滑可反打，上滑可同时拉手刹。点小地图切换显示，点左上计时区查看遥测。','Slide a pedal up for more pressure or down for less. Slide across the arrows to countersteer or up to drift. Tap the map to cycle views or the timer for telemetry.');
+ const text=opts.buttons?L('踏板上滑加深、下滑减轻，横滑方向键可反打。手刹需单独按下。','Slide up for more pedal pressure, down for less. Slide across to countersteer. Press the handbrake separately.'):L('左手上推加速、下拉刹车，左右转向。斜推可同时转向和控制踏板，松手回中。右手按独立手刹。','Push up for gas, pull down for brakes and move sideways to steer. Combine axes diagonally. Release to centre. Use the separate handbrake on the right.');
  return `<div class="split peripherals">${panel(`<h3>${L('屏幕与触控','Screen & touch')}</h3>
  <div class="spread">${fullButton(true)}${deckButton()}</div>
+ ${line(L('触控布局','Touch layout'),tabs([L('摇杆','Stick'),L('分体按键','Buttons')],+opts.buttons,'touchLayout'))}
  ${tabs([L('自动','Auto'),L('常显','Always on'),L('隐藏','Hidden')],opts.touch?1:opts.hideTouch?2:0,'touchPref')}
  <small class="sourceNote">${L('自动模式下，使用键鼠或手柄会收起触控，直接触摸画面即可唤回。','Auto hides touch controls for a keyboard, mouse or controller. Touch the screen to bring them back.')}</small>
  <p>${text}</p><small>${L('驾驶时点右上角手指图标可切换触控。轻点复位键重新点火，按住 0.65 秒复位车辆。','Tap the finger icon during a drive to switch controls. Tap Reset to restart the engine or hold for 0.65 s to reset the car.')}</small>

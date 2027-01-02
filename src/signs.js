@@ -392,7 +392,7 @@ function roadFurniture(road,plan,p,j,alt,g,P,A,D){
  function mount(x,y,w,d,f,a=.14,z=-.16){
   signPanel(g,P(x,y,p,z),h+a,w,d,f)
  }
- const ink=!alt&&!road.strip&&plan.stencils.get(j);
+ const ink=road.mod?.lines!==false&&!alt&&!road.strip&&plan.stencils.get(j);
  if(ink){
   const {pattern,reverse}=ink,q=road.pt(j+1),l=laneFrame(p),two=twoWay(road.id);
   // Follow the bank and slope of both ends of this exact asphalt segment.
@@ -483,6 +483,7 @@ function roadFurniture(road,plan,p,j,alt,g,P,A,D){
   pole(x,0,1.94,.075);
   mount(x,1.95,1.04,1.04,plan.nose,0,-.17)
  }
+ if(road.mod?.lines===false)return;
  let q=road.pt(j+1),spur=!alt&&(p.apron||q.apron);
  if(spur){
   let dir=spur.side,enter=j<spur.i,d=enter?spur.i-j:j-spur.j;

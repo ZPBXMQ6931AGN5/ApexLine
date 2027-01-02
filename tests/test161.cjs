@@ -52,7 +52,7 @@ test('1.6.1 / marked lane centres, tapers, manual priority and handover',()=>{
 });
 test('1.6.1 / same-lane braking, merge prediction and a clean pass',()=>{
  reset();
- let r=raceCreate(makeCar(),0,'practice',1,false,{...assists,brake:true},0,0),b=r.me;
+ let r=raceCreate(makeCar(),0,'practice',1,false,{...assists,brake:true,steering:0},0,0),b=r.me;
  let slow={s:115,x:2,v:11,dir:1,side:1};r.traffic=[slow];
  b.n=3;b.v=31;b.inp.gas=1;
  let gap=Infinity,used=false;
@@ -67,7 +67,7 @@ test('1.6.1 / same-lane braking, merge prediction and a clean pass',()=>{
  trafficPasses(r);assert(!b.guide.lead&&slow.approach);
  slow.s=b.s-7;trafficPasses(r);trafficPasses(r);assert.equal(r.passes,1);
  let taper=roads[3].tapers.find(t=>t.from===3&&t.to===2);
- r=raceCreate(makeCar(),3,'practice',1,false,{...assists,brake:true},0,0);b=r.me;
+ r=raceCreate(makeCar(),3,'practice',1,false,{...assists,brake:true,steering:0},0,0);b=r.me;
  b.s=taper.at-66;b.x=0;b.v=40;b.n=3;
  r.traffic=[{s:taper.at+52,x:3.14,v:12,dir:1,side:1}];
  step(b,r.road);trafficPasses(r);assert(b.guide.lead);

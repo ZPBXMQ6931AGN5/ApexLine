@@ -11,10 +11,10 @@ test('Tablet and hybrid touch discovery, manual override, v1.4 saves',()=>{
  const m=matchMedia;
  matchMedia=x=>({matches:x=='(any-pointer: coarse)'});assert(isTouch());matchMedia=m;
  W=1500;H=940;page='drive';race=raceCreate(car(),0,'practice',1);renderUI();
- assert(!touch.innerHTML.includes('data-key="gas"'));assert(touch.innerHTML.includes('data-act="deck"'));
+ assert(!touch.innerHTML.includes('data-key="stick"'));assert(touch.innerHTML.includes('data-act="deck"'));
  observeTouch({pointerType:'touch',target:glCanvas});
- assert(isTouch());assert(touch.innerHTML.includes('data-key="gas"'));
- chooseTouch(2);assert(!isTouch());assert(!touch.innerHTML.includes('data-key="gas"'));
+ assert(isTouch());assert(touch.innerHTML.includes('data-key="stick"'));
+ chooseTouch(2);assert(!isTouch());assert(!touch.innerHTML.includes('data-key="stick"'));
  chooseTouch(1);assert(isTouch());chooseTouch(0);assert(isTouch());
  useSource('keys');assert(!isTouch());observeTouch({type:'touchstart',target:glCanvas});assert(isTouch());
  clearInput();sawTouch=false;inputSource='';reset()
@@ -23,7 +23,7 @@ test('1.5.1 Auto hides on desktop hybrid, attaches live and restores touch after
  reset();W=1366;H=1024;inputSource='';quickDeck=null;finePointer=false;sawTouch=false;
  navigator.maxTouchPoints=10;
  page='drive';race=raceCreate(car(),0,'school',1);lesson=0;lessonStep=0;renderUI();
- let visible=()=>touch.innerHTML.includes('data-key="gas"');
+ let visible=()=>touch.innerHTML.includes('data-key="stick"');
  assert(isTouch()&&visible());
  let attach=f=>{mouseMedia[2].matches=mouseMedia[3].matches=f;refreshMouse()};
  let tap=()=>observeTouch({pointerType:'touch',target:glCanvas});
@@ -33,7 +33,7 @@ test('1.5.1 Auto hides on desktop hybrid, attaches live and restores touch after
  mouse('pointermove',{movementX:0,movementY:0});assert(visible());
  observeMouse({type:'mousemove',movementX:6,target:glCanvas});assert(visible());mouse('pointermove',{movementX:6});assert(!visible());
  tap();mouse('wheel');assert(!visible());tap();mouse('pointerdown');assert(!visible());
- attach(false);assert(visible());assert(ui.innerHTML.includes('油门'));
+ attach(false);assert(visible());assert(ui.innerHTML.includes('摇杆'));
  keyEvent({type:'keydown',code:'Tab',preventDefault(){}});assert(!visible());tap();assert(visible());
  keyEvent({type:'keydown',code:'KeyV',isComposing:true,preventDefault(){}});assert(visible());keyEvent({type:'keyup',code:'KeyV',preventDefault(){}});
  tap();let gas={dataset:{key:'gas'},classList:{add(){},remove(){}},setPointerCapture(){}};
@@ -124,7 +124,7 @@ test('1.5.1 Controller takeover, no stale inputs on disconnect and pulse fallbac
  delete navigator.webkitGetGamepads;reset()
 });
 test('Touch steering, drift, independent pedals, clutch, shift, cancel and pause',()=>{
- W=1366;H=768;opts.touch=true;
+ W=1366;H=768;opts.touch=true;opts.buttons=true;
  let c=makeCar(0,'e0','g1');page='drive';race=raceCreate(c,0,'practice',1,false,{...assists,autoClutch:false});renderUI();
  let b=race.me,i=b.inp;
  let k=n=>({classList:{add(){},remove(){}},dataset:{key:n},setPointerCapture(){}});
@@ -139,7 +139,7 @@ test('Touch steering, drift, independent pedals, clutch, shift, cancel and pause
  fire(k('gas'),3,1190,680);fire(left,4,48,692);assert.equal(i.gas,.5);assert.equal(i.steer,-1);
  fire(null,3,1190,659,'pointermove');assert(i.gas>.55&&i.gas<1);
  fire(null,3,1190,594,'pointermove');assert.equal(i.gas,1);assert(i.full);
- fire(null,4,48,631,'pointermove');assert.equal(i.hand,1);
+ fire(null,4,48,631,'pointermove');assert.equal(i.hand,0);
  fire(null,4,224,682,'pointermove');assert.equal(i.steer,1);assert.equal(i.hand,0);
  fire(k('brake'),5,1050,676);assert.equal(i.brake,.5);assert.equal(i.gas,1);
  fire(null,3,1190,605,'pointercancel');assert.equal(i.gas,0);assert.equal(i.brake,.5);

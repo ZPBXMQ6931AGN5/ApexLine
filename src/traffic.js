@@ -2,7 +2,7 @@
 // timed sector. Its density and starting positions are independent of FPS.
 const opposingTraffic=twoWay;
 function roadGap(from,to,len){
- let gap=to-from;return gap-round(gap/len)*len
+ let gap=to-from;if(!len)return gap;return gap-round(gap/len)*len
 }
 function trafficLane(p,side){
  // Leave a little extra clearance at the centreline on narrow roads.
@@ -21,21 +21,22 @@ function fillTraffic(r,spawn){
   let n=max(2,round(road.len/(spacing*(side<0?1.22:1)))),step=road.len/n;
   for(let j=0;j<n;j++){
    let at=road.start+(side>0?94:225)+j*step+(j?(seed()-.5)*step*.38:0);
+   if(road.point&&at>road.finish-6)continue;
    let p=road.sample(at),x=trafficLane(p,side),seq=r.traffic.length;
    let fleet=flow?.fleet||variants;
-   let type=fleet[(j+(side>0?0:1))%fleet.length],taxi=!flow&&(id===1||id===5)&&type===0&&j%3===0;
+   let type=fleet[(j+(side>0?0:1))%fleet.length],taxi=type===4||!flow&&(id===1||id===5)&&type===0&&j%3===0;
    let b=spawn('traffic',seq,at,x,type===1?2:type===0?0:1,'e1',taxi?'#f5b933':finish[floor(seed()*finish.length)]);
    b.c.civil=taxi?4:type;
    b.dir=dir;b.side=side;b.prevH=b.h=dir<0?PI:0;
    b.cruise=cruise*(.91+.16*seed())*(type===2?.91:1);b.v=b.limit=min(b.cruise,sqrt(4/max(.0001,abs(p.k))));
-   b.n=3;b.q.mass=[1350,1520,2180,1930,1350][type];b.goal=x;b.touched=false;
+   b.n=3;b.q.mass=[1350,1520,2180,1930,1350][type];b.goal=x;b.touched=false;b.runningMass=b.q.mass+b.fuel*.745;
    stream.push(b);r.traffic.push(b)
   }
   for(let j=0;j<n;j++)stream[j].leader=stream[wrap(j+dir,n)]
  }
 }
 function trafficControl(r,b,p,i){
- let {road}=r,len=road.len,d=b.dir,v=b.v;
+ let {road}=r,len=road.point?0:road.len,d=b.dir,v=b.v;
  let goal=trafficLane(p,b.side),limit=b.cruise;
  for(let a of [0,4,9,15,23]){
   let point=road.pt(i+a*d),k=abs(point.k);
@@ -50,7 +51,7 @@ function trafficControl(r,b,p,i){
   goal=mix(goal,b.side*(outer-1.24),blend);limit=min(limit,13+max(0,ds-42)*.115);
  }
  function follow(o){
-  if(o.branch||o.finished||o.removed||o.wait||o.pitting)return;
+  if(!o||o.branch||o.finished||o.removed||o.wait||o.pitting)return;
   let gap=roadGap(b.s,o.s,len)*d;
   if(!o.dir&&gap<95&&gap> -95&&p.lanes<2.6&&abs(b.x-o.x)<4.75&&abs(b.x)>1.6)
    goal+=b.side*sat((95-abs(gap))/43)*sat((2.6-p.lanes)*2)*.53;
@@ -69,8 +70,31 @@ function trafficControl(r,b,p,i){
 function moveTraffic(r){
  let {road}=r;
  for(let b of r.traffic){
-  let i=round(wrap(b.s,road.len)/road.seg),p=road.pt(i);
+  if(b.removed)continue;
+  if(!b.alive){
+   b.outAt??=r.time;b.brake=1;b.v=b.u=0;
+   if(r.time-b.outAt>24&&abs(roadGap(r.me.s,b.s,road.point?0:road.len))>80)b.removed=true;
+   continue
+  }
+  if(road.point&&(b.s< -72||b.s>road.len+30)){b.removed=true;continue}
+  let i=round((road.point?b.s:wrap(b.s,road.len))/road.seg),p=road.pt(i);
   if(r.tick===1||(r.tick+b.seq)%9===0)trafficControl(r,b,p,i);
+  // Simulate nearby road users and damaged vehicles with the same engine as racers.
+  // Cruising beyond interaction range uses the low-cost route follower.
+  const nearCar=r.drivers.some(o=>!o.removed&&abs(roadGap(o.s,b.s,road.point?0:road.len))<105);
+  if(nearCar||b.impact>0||b.flipped||b.airborne){
+   let d=b.dir,v=abs(b.v),err=(b.goal-b.x)*d,a=ang(b.h-(d<0?PI:0)),look=6+v*.48;
+   let bend=road.sample(b.s+d*look),k=d*.5*(p.k+bend.k);
+   let steering=b.q.f.wb*(k*(1+v*v*.003)-2.1*a/look+2*err/(look*look))-.085*(b.yaw-v*k)-.013*b.u;
+   b.inp.steer=sat(steering*(1+v*v*.0052)/.56,-1,1);
+   let demand=(b.limit-b.v)*.55+d*p.grade*9.81;
+   b.inp.gas=sat(.134+demand*.18);b.inp.brake=sat((-demand-.6)/5);
+   if(b.limit<.1){b.inp.gas=0;b.inp.brake=1}
+   b.climate=r;step(b,road);b.detailed=true;
+   if(b.leader?.alive&&!b.leader.removed&&abs(roadGap(b.s,b.leader.s,road.point?0:road.len))<5.9)bump(b,b.leader,roadGap(b.s,b.leader.s,road.point?0:road.len),r.time);
+   continue
+  }
+  if(b.detailed){settleBody(b);b.detailed=false;b.yaw=0}
   b.prevH=b.h;b.prevX=b.x;b.prevS=b.s;b.prevRot=b.rot;
   let dv=b.limit-b.v;
   b.brake=near(b.brake,sat(-dv*.75),DT*5);
@@ -81,8 +105,8 @@ function moveTraffic(r){
   b.s+=b.dir*b.v*DT/max(.72,1-p.k*b.x);b.steer=p.k*b.dir*b.q.f.wb;
   b.rot+=b.v*DT/.338;b.impact=max(0,b.impact-.26);
   // Hard spacing constraint after emergency braking or a rear-end impact.
-  let gap=roadGap(b.s,b.leader.s,road.len)*b.dir;
-  if(gap<5.1&&gap>0&&abs(b.leader.x-b.x)<2.3){
+  let gap=roadGap(b.s,b.leader.s,road.point?0:road.len)*b.dir;
+  if(!b.leader.removed&&gap<5.1&&gap>0&&abs(b.leader.x-b.x)<2.3){
    b.s-=b.dir*(5.1-gap);b.v=min(b.v,max(0,b.leader.v));b.brake=1
   }
  }
@@ -90,7 +114,8 @@ function moveTraffic(r){
 function trafficPasses(r){
  let b=r.me,front=null,nearest=Infinity,lead=null;
  for(let o of r.traffic){
-  let gap=roadGap(b.s,o.s,r.road.len);
+  if(o.removed)continue;
+  let gap=roadGap(b.s,o.s,r.road.point?0:r.road.len);
   if(!b.branch&&b.v>=0&&abs(b.h)<.75&&o.dir>0&&gap>0&&gap<max(110,b.v*5)&&(!lead||gap<lead.gap)){
    // Compare positions at the same cross-section. A lane can end between
    // the two cars, long before the current x coordinates would overlap.
@@ -114,7 +139,7 @@ function trafficPasses(r){
   // Ignore cars on a different route, passing alongside or leaving the pits.
   for(let o of r.field){
    if(o===b||o.branch!==b.branch||o.finished||o.removed||o.pitting||abs(o.x-b.x)>2.12)continue;
-   let gap=roadGap(b.s,o.s,r.road.len);
+   let gap=roadGap(b.s,o.s,r.road.point?0:r.road.len);
    if(gap<=0||gap>=max(110,b.v*5)||lead&&lead.gap<=gap)continue;
    if(b.branch)gap=r.road.distance(b.s,b.s+gap,b.branch);
    lead={gap,v:max(0,o.v*cos(o.h)-o.u*sin(o.h))}

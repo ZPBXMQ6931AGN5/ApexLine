@@ -61,7 +61,7 @@ test('TUT-01..04 school transitions',()=>{
   if(l==0){b.inp.gas=.5;for(let j=0;j<8;j++)advance();b.inp.full=1;b.inp.gas=1;advance();b.inp.brake=1;for(let i=0;i<25;i++)advance();updateLesson('cam')}
   if(l==1||l==3){for(let key of courseKeys[l].slice(0,l==1?7:5)){selectGear(b,key);updateLesson()}
    if(l==3){b.inp.gas=1;for(let j=0;j<300;j++)advance();b.inp.brake=1;advance()}}
-  if(l==2){b.inp.clutch=1;selectGear(b,'up');updateLesson();b.inp.clutch=0;for(let i=0;i<110;i++)advance();assert(b.stall);resetAction(false);b.inp.clutch=1;selectGear(b,'up');updateLesson();b.inp.gas=.5;b.inp.clutch=0;for(let i=0;i<300;i++)advance();b.inp.clutch=1;selectGear(b,'up');updateLesson()}
+  if(l==2){b.inp.clutch=1;selectGear(b,'up');updateLesson();b.inp.clutch=0;for(let i=0;i<110;i++)advance();assert(b.stall);resetAction(false);b.inp.clutch=1;selectGear(b,'up');updateLesson();b.inp.gas=.5;b.inp.clutch=0;for(let i=0;i<350&&lessonStep===4;i++)advance();b.inp.clutch=1;selectGear(b,'up');updateLesson()}
   assert.equal(page,'lessonEnd',l+' step '+lessonStep)
  }
  for(let j of [4,5]){lessonStart(j);action('nextBrief');action('nextBrief')}
@@ -301,7 +301,7 @@ test('v1.3 climb profiles, ramp continuity, lane tapers and assisted descents',(
   assert(line.reduce((a,p)=>a+abs(p.grade),0)/line.length>.07);
   assert(line.every((p,j)=>abs(p.grade-r.pt(j-1).grade)<.004));
   for(let i=0;i<3;i++){
-   let q=raceCreate(makeCar(),r.id,'pass',1,false,{...assists,steer:true,brake:true},i,0),b=q.me;
+   let q=raceCreate(makeCar(),r.id,'pass',1,false,{...assists,steer:true,brake:true,steering:0},i,0),b=q.me;
    if(!i)assert(q.road.delta>220);
    if(r.id===3&&!i)assert(q.road.delta>450);
    b.inp.gas=1;

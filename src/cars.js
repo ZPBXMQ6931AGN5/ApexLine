@@ -254,8 +254,9 @@ function carDraw(c,P,h,pitch,roll,spin,steer,brake,cop=false,lite=false,wheels=n
  if(damage)gl.uniform4f(loc.crush,0,0,0,0);
  let wheel=meshes['w'+lite]||(meshes['w'+lite]=wheelGeo(!lite));
  for(let j of [-1,1])for(let k of [-1,1]){
-  let o=add(P,transform(obj,j*.871*(frames[c.frame].body?.width??1),.339,frames[c.frame].wb*.5*k));
-  let rot=matMul(obj,basis((j<0?PI:0)+(k>0?steer:0),-j*(wheels?wheels[(k>0?0:2)+(j>0?1:0)].rot:spin),0));
+  let tyre=wheels?.[(k>0?0:2)+(j>0?1:0)];
+  let o=add(P,transform(obj,j*.871*(frames[c.frame].body?.width??1),.339+(tyre?.z||0),frames[c.frame].wb*.5*k));
+  let rot=matMul(obj,basis((j<0?PI:0)+(tyre?.steer??(k>0?steer:0)),-j*(tyre?.rot??spin),tyre?.camber*PI/180||0));
   let w=c.t.width/215;rot[0]*=w;rot[1]*=w;rot[2]*=w;
   draw(wheel,o,rot)
  }

@@ -136,7 +136,7 @@ hillProfiles[12]=[[190,0],[1290,104],[2400,214],[3380,334],[4600,473],[5760,578]
 hillProfiles[13]=[[165,0],[1210,92],[2160,191],[3000,110],[4600,278],[5430,306],[6480,194],[7640,310],[8840,168],[9950,68],[11730,238],[12750,156],[14210,302],[15720,145],[16680,199],[18280,5]];
 hillProfiles[15]=[[190,0],[1710,145],[3340,252],[4350,368],[5230,306],[6750,472],[8180,629],[9260,517],[10120,571],[11230,434],[13280,228],[14900,156],[15920,233],[17050,364],[18820,552],[20400,669],[21520,537],[22690,409],[24100,475],[25240,357],[26840,169],[28200,4]];
 function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,points],id,strip=false){
- const mod=mapSpecs.get(id);
+ const mod=mapSpecs.get(id),point=!!mod?.point;
  let [goal,lanes,amp,radius,wave,period,desc]=mod?.spec||circuitSpec[id],full=laps==1&&!mod?goal/.907:goal;
  let poly=points.map(([x,z])=>({x:x*10,z:z*10})),cnt=poly.length;
  let raw=[],total=0;
@@ -145,7 +145,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   raw.push({x,z,s:total})
  }
  addPoint(0,0);
- for(let i=1;i<cnt;i++){
+ for(let i=1;i<cnt-Number(point);i++){
   let a=poly[i-1],p=poly[i],b=poly[(i+1)%cnt],h=atan2(p.x-a.x,p.z-a.z),end=atan2(b.x-p.x,b.z-p.z),turn=ang(end-h);
   if(abs(turn)<.035){addPoint(p.x,p.z);continue}
   let hairpin=id===12||id==3&&i>=3&&i<=14||id==3&&(i>=21&&i<=24||i>=32&&i<=35);
@@ -155,11 +155,12 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   let count=ceil(abs(turn*r)/2.7);
   for(let j=0;j<=count;j++){let a=h+turn*j/count;addPoint(cx-r*cos(a),cz+r*sin(a))}
  }
- addPoint(0,0);
- let N=round(full/3.45),seg=full/N,base=[],pts=[],idx=1;
- const get=i=>base[wrap(i,N)],pt=i=>pts[wrap(i,N)];
+ if(point)addPoint(poly.at(-1).x,poly.at(-1).z);else addPoint(0,0);
+ const steps=round(full/3.45),N=steps+Number(point),seg=full/steps,base=[],pts=[];
+ let idx=1;
+ const index=i=>point?sat(i,0,N-1):wrap(i,N),get=i=>base[index(i)],pt=i=>pts[index(i)];
  for(let i=0;i<N;i++){
-  let s=i/N*total;while(raw[idx].s<s)idx++;
+  let s=i/steps*total;while(idx<raw.length-1&&raw[idx].s<s)idx++;
   let a=raw[idx-1],b=raw[idx],u=(s-a.s)/(b.s-a.s);
   base.push({x:mix(a.x,b.x,u)*full/total,z:mix(a.z,b.z,u)*full/total})
  }
@@ -211,7 +212,10 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  let cum=0;
  for(let i=0;i<N;i++){
   let a=get(i),x=0,z=0;for(let k=-6;k<=6;k++){x+=get(i+k).x*(7-abs(k));z+=get(i+k).z*(7-abs(k))}
-  a.X=x/49;a.Z=z/49
+  a.X=x/49;a.Z=z/49;
+  if(point&&(i<6||i>N-7)){
+   let f=ease(min(i,N-1-i)/6);a.X=mix(a.x,a.X,f);a.Z=mix(a.z,a.Z,f)
+  }
  }
  if(hillProfiles[id]){
   let plan=0,height=hillHeight(id,full);
@@ -227,7 +231,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  let li=0;
  const baseWidth=n=>mod?n*mod.laneWidth*.5:n*(id==0?2:1.79)+(id==0?0:.29);
  for(let i=0;i<N;i++){
-  let s=i*seg;while(li<N-1&&get(li+1).s<s/scale)li++;
+  let s=i==steps?full:i*seg;while(li<steps-1&&get(li+1).s<s/scale)li++;
   let a=get(li),b=get(li+1),k=(s/scale-a.s)/((li==N-1?cum:b.s)-a.s);
   let p={x:mix(a.X,b.X,k)*scale,z:mix(a.Z,b.Z,k)*scale,y:mix(a.y,b.y,k)*scale,s,L:0,R:0,zone:'',f:null,alt:null};
   let z=spans.find(t=>s>=t[1]&&s<t[2]);if(z){p.zone=z[0];p.span=z}
@@ -247,7 +251,8 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   let factor=full/measured;p.x*=factor;p.y*=factor;p.z*=factor;
   if(p.f){p.ox*=factor;p.oz*=factor}
  }
- const orient=(p,a,b)=>{p.h=atan2(b.x-a.x,b.z-a.z);p.grade=(b.y-a.y)/hypot(b.x-a.x,b.z-a.z);p.m=hypot(b.x-a.x,b.y-a.y,b.z-a.z)/(2*seg)};
+ if(point)for(let p of pts)p.y=mod.heightAt(p.s);
+ const orient=(p,a,b)=>{p.h=atan2(b.x-a.x,b.z-a.z);p.grade=(b.y-a.y)/hypot(b.x-a.x,b.z-a.z);p.m=hypot(b.x-a.x,b.y-a.y,b.z-a.z)/((a===p||b===p?1:2)*seg)};
  pts.forEach((p,i)=>orient(p,pt(i-1),pt(i+1)));
  pts.forEach((p,i)=>p.k=ang(pt(i+1).h-pt(i-1).h)/(2*seg*p.m));
  // One outer lane at a time. Reserve enough clear road for the taper,
@@ -278,7 +283,8 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   let t=tapers[next];
   if(t&&p.s>=t.at+half){count=t.to;t=tapers[++next]}
   p.lanes=t&&p.s>t.at-half?mix(t.from,t.to,ease((p.s-t.at+half)/(2*half))):count;
-  p.w=baseWidth(p.lanes)
+  p.w=mod?.widths?profileValue(mod.widths,p.s)/2:baseWidth(p.lanes);
+  if(mod){p.margin=mod.shoulder+mod.buffer;if(p.w*2<p.lanes*2.38)modIssue('width / lanes')}
  }
  for(let f of forks){
   if(mod&&(!Number.isFinite(f.i)||f.j-f.i<35||!pts[f.j+1]))throw Error('fork length');
@@ -312,21 +318,25 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
   f.line.push(last.alt)
  }
  const features=roadFeatures(pts,pt,id,seg,goal);
- const len=full,lapLen=goal,finish=goal*laps,nCP=round(goal/960),interval=goal/nCP;
+ const len=full,lapLen=goal,finish=goal*laps,nCP=max(1,round(goal/960)),interval=goal/nCP;
  function sample(s,branch=0){
-  let x=wrap(s,len)/seg,i=floor(x),r=x-i,a=pt(i),b=pt(i+1);
+  if(point&&(s<0||s>len)){
+   const p=s<0?pts[0]:pts[N-1],a=(s-p.s)/hypot(1,p.grade);
+   return {...p,x:p.x+a*sin(p.h),z:p.z+a*cos(p.h),y:p.y+a*p.grade,k:0,m:1}
+  }
+  let x=(point?s:wrap(s,len))/seg,i=floor(x),r=x-i,a=pt(i),b=pt(i+1);
   if(branch&&(a.alt||b.alt)){
    if(a.alt&&b.alt){a=a.alt;b=b.alt}else if(a.alt){a=b=a.alt}else{a=b=b.alt}
   }
   let seam=!branch&&a.f!=b.f&&(a.f||b.f),L=seam&&seam.side<0?seam.extra:mix(a.L,b.L,r),R=seam&&seam.side>0?seam.extra:mix(a.R,b.R,r);
   return {x:mix(a.x,b.x,r),y:mix(a.y,b.y,r),z:mix(a.z,b.z,r),h:a.h+ang(b.h-a.h)*r,grade:mix(a.grade,b.grade,r),k:mix(a.k,b.k,r),
-   bank:mix(a.bank,b.bank,r),skin:a.skin,m:mix(a.m,b.m,r),w:mix(a.w,b.w,r),lanes:mix(a.lanes,b.lanes,r),L,R,zone:a.zone,f:a.f,apron:a.apron||seam&&b.apron,branch:a.branch}
+   margin:a.margin,bank:mix(a.bank,b.bank,r),skin:a.skin,m:mix(a.m,b.m,r),w:mix(a.w,b.w,r),lanes:mix(a.lanes,b.lanes,r),L,R,zone:a.zone,f:a.f,apron:a.apron||seam&&b.apron,branch:a.branch}
  }
  function pos(s,x=0,y=0,branch=0){let p=sample(s,branch);return [p.x+x*cos(p.h),p.y+y-p.bank*x,p.z-x*sin(p.h)]}
  function distance(s,to,branch){
   let f=forks[branch-1];
   if(!f)return to-s;
-  let pos=wrap(s,len),end=min(f.end,pos+to-s);
+  let pos=point?s:wrap(s,len),end=min(f.end,pos+to-s);
   function meter(a){
    let t=sat(a/seg,f.i,f.j),j=floor(t),p=pt(j).alt;
    return mix(p.travel,pt(min(f.j,j+1)).alt.travel,t-j)
@@ -335,7 +345,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  }
  function crossing(b){
   let ds=b.s-b.prevS;if(!ds||!forks.length)return;
-  let s0=wrap(b.prevS,len),s=s0+ds;
+  let s0=point?b.prevS:wrap(b.prevS,len),s=s0+ds;
   for(let f of forks){
    let enter=ds>0?f.start:f.end,exit=ds>0?f.end:f.start;
    if((ds>0?s0<enter&&s>=enter:s0>enter&&s<=enter)&&!b.branch){
@@ -356,7 +366,7 @@ function buildRoad([name,kind,weather,tod,civ,cops,laps,width,mu,wet,rough,point
  let hazards=pts.filter((p,i)=>abs(p.k)>.005&&i%7==0),line=pts.filter((p,i)=>p.s<goal&&i%7==0);
  line.push({...sample(goal),s:goal});
  let grades=pts.map(p=>abs(p.grade)),maxGrade=round(max(...grades)*100);
- return {...features,altitude:mod?.altitude||0,mod,checkpoint:n=>n*interval,start:0,name,id,kind,weather,tod,civ,cops,laps,width:pts[0].w,mu,wet,rough,pts,seg,len,lapLen,finish,nCP,interval,pt,sample,pos,distance,hazards,crossing,forks,line,spans,lanes,tapers,desc,maxGrade}
+ return {...features,point,altitude:mod?.altitude||0,mod,checkpoint:n=>n*interval,start:0,name,id,kind,weather,tod,civ,cops,laps,width:pts[0].w,mu,wet,rough,pts,seg,len,lapLen,finish,nCP,interval,pt,sample,pos,distance,hazards,crossing,forks,line,spans,lanes,tapers,desc,maxGrade}
 }
 const roads=routes.map(buildRoad),paints=['#ff4922','#23a5ed','#efece6','#ffbf12','#43d4b4','#853ccd','#71819b','#eb2862'];
 const rivals=['林驰','RUI','乔安','夏洛','AKI','程野','黎蓝'];
@@ -407,7 +417,7 @@ function pacePlan(road,b,d){
  return {out,alt}
 }
 function rivalPilot(b,r){
- const {road,diff:d,time}=r,j=b.seq,v=max(0,b.v),s=wrap(b.s,road.len),p=road.sample(b.s,b.branch),w=p.w;
+ const {road,diff:d,time}=r,j=b.seq,v=max(0,b.v),s=(road.point?b.s:wrap(b.s,road.len)),p=road.sample(b.s,b.branch),w=p.w;
  const drag=r.mode=='drag';
  if(drag){
   let delay=[.49,.31,.18,.085][d];
@@ -436,7 +446,7 @@ function rivalPilot(b,r){
   cap=min(cap,sqrt(25**2+max(0,abs(ds)-85)*9))
  }
  if(r.open&&!b.branch)for(let o of r.traffic){
-  let gap=roadGap(b.s,o.s,road.len),closing=v-o.v*o.dir;
+  let gap=roadGap(b.s,o.s,road.point?0:road.len),closing=v-o.v*o.dir;
   if(gap< -15||gap>max(46,closing*3.95+20,v*1.9))continue;
   let ax=o.goal!=null?mix(o.x,o.goal,sat(gap/45)):o.x;
   if(block&&gap>max(14,dist+100))continue;
@@ -461,7 +471,7 @@ function rivalPilot(b,r){
  let target=sat(line,left,right),walk=0;
  for(let o of r.drivers||r.all){
   if(o==b||o.removed||o.finished||o.wait||o.pitting||o.branch!=b.branch)continue;
-  let gap=roadGap(b.s,o.s,road.len);
+  let gap=roadGap(b.s,o.s,road.point?0:road.len);
   if(gap< -7||gap>max(28,v*1.45,(v-o.v)*3.4+10))continue;
   let x=o.x+sat((o.u+o.h*o.v)*.31,-.65,.65),space=2.65;
   if(gap>0&&gap<nearest&&abs(x-b.x)<2.4){aheadCar=o;nearest=gap;pace=max(0,o.v*cos(o.h))}
@@ -492,7 +502,7 @@ function rivalPilot(b,r){
  else if(p.apron){
   const f=p.apron,enter=s<f.start;
   if(enter&&b.exitId===undefined){
-   const free=!r.open||!r.traffic.some(o=>o.side==f.side&&roadGap(b.s,o.s,road.len)>-9&&roadGap(b.s,o.s,road.len)<162);
+   const free=!r.open||!r.traffic.some(o=>o.side==f.side&&roadGap(b.s,o.s,road.point?0:road.len)>-9&&roadGap(b.s,o.s,road.point?0:road.len)<162);
    b.exitId=b.takeExit||f.short&&free&&j%3!=2&&b.x*f.side>-.65&&!walk?f.id:0
   }
   if(enter&&b.exitId==f.id||!enter&&b.join){
@@ -536,6 +546,7 @@ function eventRoad(id,mode,variant){
   let laps=endurLaps[variant]||3;
   return {...t,laps,finish:t.len*laps,cops:0,stint:true}
  }
+ if(t.mod?.timing==='flying')return {...t,laps:t.laps+1,finish:t.finish+t.lapLen,flying:true};
  if(mode!='drag')return t;
  let len=lengths[variant]||lengths[0];
  if(!testingStrip)testingStrip=buildRoad(routes[0],0,true);
@@ -558,6 +569,7 @@ function startService(r,b){
 function pitClock(r,b){
  b.pitting=max(0,b.pitting-DT);b.prevS=b.s;b.gas=b.brake=b.spray=0;
  if(b.pitting>0)return;
+ settleBody(b);b.fuel=b.tank;for(let w of b.wheels){w.wear=min(w.wear,b.startWear.tyre||0);w.heat=32}
  b.soc=1;b.nitro=b.q.nos?.duration||0;b.bTemp=72;b.temp=b.q.ev?42:82;b.et=b.bt=35;b.clTemp=48;
  for(let name of ['brk','tyre'])b.damage[name]=min(b.damage[name]||0,b.startWear[name]||0);
  b.n=1;b.mode=b.q.mt?'MT':'D';b.stall=false;b.stallT=0;b.gearT=0;b.target=undefined;b.grace=2.4;
@@ -626,10 +638,17 @@ function raceCreate(c,id,mode,diff,mobile=false,aid=assists,run=0,flow=mode=='pa
    blocks.push({s,side,edge:span-size,span,size,broken:false});
   }
  }
- let r={id,road,mode,variant:run,diff,practice,blocks,me,field,all,traffic,drivers:all.slice(),police,time:0,heat:0,busted:0,pass:0,countdown:mode=='school'?0:3.45,over:'',pos:field.length,delta:null,penalty:0};
+ let r={origin:id,mobile,flow,sectors:[],splitIndex:0,flying:!!road.flying,id,road,mode,variant:run,diff,practice,blocks,me,field,all,traffic,drivers:all.slice(),police,time:0,heat:0,busted:0,pass:0,countdown:mode=='school'?0:3.45,over:'',pos:field.length,delta:null,penalty:0};
+ if(road.point){
+  let last=1;for(let b of field){
+   let limit=road.width-1.15;b.x=b.prevX=sat(b.x,-limit,limit);
+   if(!practice&&limit<1.85)b.prevS=b.s=-7*last++
+  }
+ }
  if(drag){r.drag={vmax:0};me.lane=-3.55}
  r.open=!!(openRoad(id)&&flow&&mode!='school');r.passes=0;
  if(r.open)fillTraffic(r,spawn);
+ atmosphere(me,(road.altitude||0)+(road.sample(me.s).y||0));
  if(hill)startTrial(r);
  return r
 }
@@ -638,7 +657,7 @@ function bot(b,r){
  if(!b.alive||b.finished)return;
  if(!pol)return rivalPilot(b,r);
  if(b.wait){
-  if(gap< -175||r.all.some(o=>o!==b&&!o.wait&&!o.removed&&abs(roadGap(b.s,o.s,road.len))<26)){b.inp.brake=1;return}
+  if(gap< -175||r.all.some(o=>o!==b&&!o.wait&&!o.removed&&abs(roadGap(b.s,o.s,road.point?0:road.len))<26)){b.inp.brake=1;return}
   b.v=18;b.n=2;b.grace=1.45
  }
  b.wait=false;
@@ -661,7 +680,7 @@ function bot(b,r){
  if(r.open&&!b.branch){
   let low=-w,high=w;
   for(let o of r.traffic){
-   let gap=roadGap(b.s,o.s,road.len),closing=v-o.v*o.dir;
+   let gap=roadGap(b.s,o.s,road.point?0:road.len),closing=v-o.v*o.dir;
    if(gap< -6||gap>max(19,closing*2.48))continue;
    if(o.x<0)low=max(low,min(.15,o.x+2.96));else high=min(high,max(-.15,o.x-2.96));
    if(abs(b.x-o.x)<2.38&&gap>3&&gap<max(9,closing*.94))limit=min(limit,max(9,v*.78))
@@ -676,7 +695,7 @@ function bot(b,r){
  }
  lane=sat(lane,-w+1.85,w-1.85);
  if(cur.apron){
-  let f=cur.apron,approach=wrap(b.s,road.len)<f.start;
+  let f=cur.apron,approach=(road.point?b.s:wrap(b.s,road.len))<f.start;
   let take=me.branch==f.id||me.x*f.side>w;
   if(approach&&take||!approach&&b.join){
    lane=f.side*max(0,(w+verge+f.extra*.5)*(cur.L+cur.R)/f.extra);
@@ -703,7 +722,7 @@ function bump(a,b,ds,t=0){
    if(d<dep){dep=d;X=x*(sign(dot)||1);Z=z*(sign(dot)||1)}
   }
  }
- let f=a.q.mass/(a.q.mass+b.q.mass),av=cos(a.h)*a.v-sin(a.h)*a.u,bv=cos(b.h)*b.v-sin(b.h)*b.u,
+ let f=a.runningMass/(a.runningMass+b.runningMass),av=cos(a.h)*a.v-sin(a.h)*a.u,bv=cos(b.h)*b.v-sin(b.h)*b.u,
  speed=(av-bv)*Z+(a.u*cos(a.h)+a.v*sin(a.h)-b.u*cos(b.h)-b.v*sin(b.h))*X;
  // A sustained contact is a single impact, even if both controllers
  // keep pushing for several physics ticks. Resolve the impulse every tick.
@@ -714,7 +733,7 @@ function bump(a,b,ds,t=0){
   impacts.set(b,{at:t,peak:max(speed,previous)})
  }
  function adjust(o,k){
-  if(!o.alive&&!o.dir)return;
+  if(!o.alive)return;
   o.x+=k*X*(dep+.005);o.s+=k*Z*(dep+.005);
   let impulse=k*max(0,speed)*1.18;
   o.u+=impulse*(X*cos(o.h)-Z*sin(o.h));o.v+=impulse*(Z*cos(o.h)+X*sin(o.h));
@@ -741,11 +760,11 @@ function tick(r){
   return
  }
  const {road,me,all,field,police}=r;
- r.time+=DT;r.tick=(r.tick||0)+1;
+ r.time+=DT;r.tick=(r.tick||0)+1;climateStep(r);
  for(let b of r.drivers){
   if(!b.alive){
    if(!b.outAt)b.outAt=r.time;
-   if(b!==me&&r.time-b.outAt>6&&(abs(roadGap(me.s,b.s,road.len))>175||r.time-b.outAt>14))b.removed=true;
+   if(b!==me&&r.time-b.outAt>6&&(abs(roadGap(me.s,b.s,road.point?0:road.len))>175||r.time-b.outAt>14))b.removed=true;
    continue
   }
   if(b.finished)continue;
@@ -759,27 +778,31 @@ function tick(r){
    block.broken=true;hit(b,abs(b.v)*.46,0,true);b.v*=.46;b.u-=block.side*1.4;
    warn(b,'撞上路障 · 请从空隙通过',2)
   }
-  if(b.s< -road.len*.4){b.s=-road.len*.4;respawn(b,road)}
+  if(road.point&&b.s< -75){b.prevS=b.s=-75;b.v=0;b.u=0;warn(b,L('道路起点','Start of road'))}
+  else if(b.s< -road.len*.4){b.s=-road.len*.4;respawn(b,road)}
  }
  if(r.open)moveTraffic(r);
  for(let i=0;i<all.length;i++)for(let j=0;j<min(i,r.drivers.length);j++){
   let a=all[i],b=all[j];if(a.finished||b.finished||b.removed||a.removed||a.wait||b.wait||a.pitting||b.pitting)continue;
-  let ds=b.s-a.s;ds-=round(ds/road.len)*road.len;
-  if(abs(ds)<6.6&&a.branch==b.branch)bump(a,b,a.branch?ds*road.sample(a.s,a.branch).m:ds,r.time)
+  let ds=b.s-a.s;if(!road.point)ds-=round(ds/road.len)*road.len;
+  if(abs(ds)<6.6&&abs(a.heave-b.heave)<1.42&&a.branch==b.branch)bump(a,b,a.branch?ds*road.sample(a.s,a.branch).m:ds,r.time)
  }
  if(r.open||me.a.brake)trafficPasses(r);
  if(r.trial)recordTrial(r);
  if(typeof recordSlide=="function")recordSlide(r);
  for(let b of field){
   if(b.finished||!b.alive)continue;
+  if(b===me&&road.mod)timeSector(r,b);
   if(b.s>=road.checkpoint(b.cp)){
    b.record[b.cp]=r.time;if(b.cp%road.nCP==0){
-    b.fast=min(b.fast,r.time-b.lastLap);b.lastLap=r.time;b.lap++;
+    if(r.flying&&b.lap===0)b.launchAt=r.time;
+    else b.fast=min(b.fast,r.time-b.lastLap);
+    b.lastLap=r.time;b.lap++;if(b===me)r.splitIndex=0;
     if(road.stint&&b.lap<road.laps){
-     let now=b===me?r.pitCall:b.soc<.42||(b.damage.tyre||0)>39||(b.damage.brk||0)>43||b.lap===floor(road.laps/2)&&b.nitro<1&&b.q.nos&&r.diff<2;
+     let now=b===me?r.pitCall:b.soc<.42||(!b.q.ev&&b.fuel<b.tank*.39)||(b.damage.tyre||0)>39||(b.damage.brk||0)>43||b.lap===floor(road.laps/2)&&b.nitro<1&&b.q.nos&&r.diff<2;
      if(now)startService(r,b)
     }
-    if(b.lap>=road.laps&&r.mode!='school'&&r.over!='lane'){b.done=r.time;b.finished=true}
+    if(b.lap>=road.laps&&r.mode!='school'&&r.over!='lane'){b.done=r.flying?eventTime(r,b):r.time;b.finished=true}
    }
    b.cp++
   }
@@ -797,6 +820,7 @@ function tick(r){
   if(r.busted>4.6-r.diff*.43)r.over='busted'
  }
  if(me.finished&&r.over!='lane'){
+  if(road.mod?.next!=null&&me.alive&&!r.over)return continueRoute(r);
   me.done+=r.penalty;
   r.pos=1+field.slice(1).filter(o=>o.finished?o.done<me.done:o.alive&&o.v>.5&&(road.finish-o.s)/o.v<r.penalty).length;
   r.over='finish'

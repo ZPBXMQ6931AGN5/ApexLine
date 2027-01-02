@@ -33,6 +33,7 @@ function modKeys(o,keys){
  for(let key of Object.keys(o))if(!allowed.has(key))modIssue('field '+key.slice(0,38))
 }
 function readPackage(name,raw){
+ if(/\.gpx$/i.test(name))return readGPX(name,raw);
  let type=name.toLowerCase().endsWith('.map')?'map':name.toLowerCase().endsWith('.car')?'car':modIssue('extension');
  let v=modObject(JSON.parse(raw.replace(/^\uFEFF/,''),(k,a)=>{
   if(['prototype','__proto__','constructor'].includes(k))modIssue('reserved key');return a
@@ -43,26 +44,28 @@ function readPackage(name,raw){
  let pack={id,type,revision,key:type+'-'+id+'-'+revision,name:modText(v.name,'name'),file:name,slot:0};
  if(type=='map'){
   let codes=new Set();
-  pack.tracks=modArray(v.tracks,'tracks',1,16).map((t,j)=>{
+  pack.tracks=expandRoutes(modArray(v.tracks,'tracks',1,16)).map((t,j)=>{
    try{let m=readTrack(t,pack);if(codes.has(m.num))modIssue('duplicate code');codes.add(m.num);return m}
    catch(e){modIssue('tracks['+j+'] · '+e.message)}
-  }).sort((a,b)=>a.num-b.num)
+  }).sort((a,b)=>a.num-b.num);
+  connectStages(pack.tracks)
  }else readVehiclePack(v,pack);
  return pack
 }
 function readTrack(t,pack){
  modObject(t,'track');
- modKeys(t,'code name kind description length laps points radius lanes laneWidth altitude height biome road speed districts structures forks surfaces traffic police wet rough grip sky ground rock weather time unlock markings landmarks');
+ modKeys(t,'code name kind description length laps points radius lanes laneWidth altitude height biome road speed districts structures forks surfaces traffic police wet rough grip sky ground rock weather time unlock markings landmarks topology next widths bank shoulder buffer lines environment timing splits');
+ const point=modEnum(t.topology??'loop','topology',['point','loop'])==='point';
  if(typeof t.code!='string'||!/^[0-9A-F]$/i.test(t.code))modIssue('code');
- const num=parseInt(t.code,16),key=pack.key+'-'+num,len=modNum(t.length,'length',1200,60000,true);
- const name=modText(t.name,'name'),laps=modNum(t.laps??2,'laps',1,12,true),kind=modText(t.kind??'Circuit','kind');
+ const num=parseInt(t.code,16),key=pack.key+'-'+num,len=modNum(t.length,'length',point?200:1200,60000,true);
+ const name=modText(t.name,'name'),laps=modNum(t.laps??(point?1:2),'laps',1,point?1:12,true),kind=modText(t.kind??'Circuit','kind');
  const price=modNum(t.unlock??0,'unlock',0,num<10?0:10000000,true);
- const raw=modArray(t.points,'points',5,1500).map(a=>modArray(a,'point',2,2).map(x=>modNum(x,'coordinate',-100000,100000)));
- if(raw[0][0]||raw[0][1]||raw[1][0]!==0||raw[1][1]<=0||raw.at(-1)[0]!==0||raw.at(-1)[1]>=0)modIssue('points · start tangent');
+ const raw=modArray(t.points,'points',point?2:5,point?20000:1500).map(a=>modArray(a,'point',2,2).map(x=>modNum(x,'coordinate',-100000,100000)));
+ if(raw[0][0]||raw[0][1]||!point&&(raw[1][0]!==0||raw[1][1]<=0||raw.at(-1)[0]!==0||raw.at(-1)[1]>=0))modIssue('points · start tangent');
  let distance=0;
- for(let i=0;i<raw.length;i++){
+ for(let i=0;i<raw.length-Number(point);i++){
   let a=raw[i],b=raw[(i+1)%raw.length],c=raw[(i+2)%raw.length],d=hypot(b[0]-a[0],b[1]-a[1]);
-  if(d<8||abs(ang(atan2(c[0]-b[0],c[1]-b[1])-atan2(b[0]-a[0],b[1]-a[1])))>3.11)modIssue('points · zero or reversed edge');
+  if(d<(point?.01:8)||(!point||i+2<raw.length)&&abs(ang(atan2(c[0]-b[0],c[1]-b[1])-atan2(b[0]-a[0],b[1]-a[1])))>3.11)modIssue('points · zero or reversed edge');
   distance+=d
  }
  if(distance>len*4||distance<len*.25)modIssue('points / length');
@@ -78,7 +81,7 @@ function readTrack(t,pack){
   }
   lanes.push(to)
  }
- if(lanes[0]!==lanes.at(-1))modIssue('lane seam');
+ if(!point&&lanes[0]!==lanes.at(-1))modIssue('lane seam');
  let altitude=modNum(t.altitude??0,'altitude',-500,9500);
  let heights=modArray(t.height??[[0,0],[len,0]],'height',2);
  for(let [i,row] of heights.entries()){
@@ -86,8 +89,9 @@ function readTrack(t,pack){
   modNum(at,'height s',0,len);modNum(y,'height m',-500-altitude,10000-altitude);
   if(prev&&(at<=prev[0]||abs(y-prev[1])>(at-prev[0])*.22))modIssue('height grade')
  }
- if(heights[0][0]||heights[0][1]||heights.at(-1)[0]!==len||heights.at(-1)[1])modIssue('height seam');
+ if(heights[0][0]||heights[0][1]||heights.at(-1)[0]!==len||!point&&heights.at(-1)[1])modIssue('height seam');
  const heightAt=s=>{
+  if(point)return profileValue(heights,s);
   let a=0,b=heights.length-1;
   while(b-a>1){let j=(a+b)>>1;if(s<heights[j][0])b=j;else a=j}
   return mix(heights[a][1],heights[b][1],ease((s-heights[a][0])/(heights[b][0]-heights[a][0])))
@@ -155,7 +159,7 @@ function readTrack(t,pack){
  let wet=modNum(t.wet??0,'wet',0,1),mu=modNum(t.grip??1,'grip',.45,1.5),rough=modNum(t.rough??0,'rough',0,.85);
  let route=[name,kind,modText(t.weather??(wet?'Rain':'Clear'),'weather'),modText(t.time??'Day','time'),0,modNum(t.police??0,'police',0,5,true),laps,8,mu,wet,rough,raw.map(a=>a.map(v=>v/10))];
  let spec=[len,lanes,0,modNum(t.radius??110,'radius',18,1200),0,800,modText(t.description??kind,'description',160)];
- return {num,key,route,spec,biome,sky,ground,rock,altitude,heightAt,tapers,spans,forks,surfaces,landmarks,markings,price,traffic,
+ return {...stageOptions(t,len,point),num,key,route,spec,biome,sky,ground,rock,altitude,heightAt,tapers,spans,forks,surfaces,landmarks,markings,price,traffic,
   laneWidth:modNum(t.laneWidth??3.75,'laneWidth',3.25,4.5),gazette:[road,speed,branches,titles,places]}
 }
 
@@ -175,7 +179,7 @@ function readVehiclePack(v,pack){
   })
  }
  pack.frames=parseList('frames',o=>{
-  modKeys(o,'id name mass price wb drive mount bay batt cd rig safe paint body');
+  modKeys(o,'id name mass price wb drive mount bay batt cd rig safe paint body tank');
   const stock=fields(o),a=modObject(o.body??{},'body');
   modKeys(a,'shape width roof replace boxes triangles');
   modColor(o.paint);
@@ -193,7 +197,7 @@ function readVehiclePack(v,pack){
   let body={shape:modEnum(a.shape??'coupe','shape',['coupe','sedan','hatch']),width:modNum(a.width??1,'width',.85,1.14),roof:modNum(a.roof??1,'roof',.7,1.6),replace:modEnum(a.replace??false,'replace',[true,false]),boxes,triangles};
   body.shape=['coupe','sedan','hatch'].indexOf(body.shape);
   const set=(key,choices)=>[...new Set(modArray(o[key],key,1).map(x=>modEnum(x,key,choices)))];
-  return {...stock,id:baseFrames+used.size-1,body,mass:modNum(o.mass,'mass',450,4500),wb:modNum(o.wb,'wb',2.15,3.12),drive:set('drive',['AWD','RWD','FWD']),mount:set('mount',['I','V','E']),
+  return {...stock,tank:o.tank==null?undefined:modNum(o.tank,'tank',8,160),id:baseFrames+used.size-1,body,mass:modNum(o.mass,'mass',450,4500),wb:modNum(o.wb,'wb',2.15,3.12),drive:set('drive',['AWD','RWD','FWD']),mount:set('mount',['I','V','E']),
    bay:modNum(o.bay??3,'bay',0,12),batt:modNum(o.batt??90,'batt',0,300),cd:modNum(o.cd,'cd',.25,2),rig:modNum(o.rig??1,'rig',.65,1.65),safe:modNum(o.safe??1,'safe',.5,2),paint:o.paint}
  });
  pack.parts=parseList('parts',o=>{
@@ -386,7 +390,7 @@ function mountMap(pack,preferred=0){
    // Preflight signs, transitions and 3D geometry. Only tiny preview outlines
    // remain resident for inactive pages, not 144 full physics meshes.
    const {name,kind,lapLen,laps,cops,line}=roads[id];
-   m.card={name,id,kind,lapLen,laps,cops,line:line.filter((_,j)=>j%max(1,floor(line.length/270))===0).map(p=>({x:p.x,z:p.z}))}
+   m.card={name,id,point:m.point,mod:true,kind,lapLen,laps,cops,line:line.filter((_,j)=>j%max(1,floor(line.length/270))===0).map(p=>({x:p.x,z:p.z}))}
   }
  }catch(e){dropMap(pack);throw e}
  pack.slot=page;restoreRoute(save)
@@ -435,7 +439,7 @@ function modPage(){
  const label=L('选择并打开模组目录','Open mod folder'),locked=!!race||modBusy;
  let top=`<div class="spread"><div><div class="eyebrow">APEX LINE / MODS</div><h3>${L('本地模组','Local packages')}</h3></div>
  <div class="row">${tag('.map　'+maps+'/9')+tag('.car　'+cars+'/1')}</div></div>
- <p>${L('选择游戏所在目录或单独的模组目录，勾选要挂载的文件。只在本机读取目录顶层的 .map 和 .car，无需复制游戏文件。','Open the game folder or a separate mod folder, then tick packages to mount. Only top-level .map and .car files are read locally. No copy of the game is required.')}</p>
+ <p>${L('选择游戏所在目录或单独的模组目录，勾选要挂载的文件。只在本机读取目录顶层的 .map、.gpx 和 .car，无需复制游戏文件。','Open the game folder or a separate mod folder, then tick packages to mount. Only top-level .map, .gpx and .car files are read locally. No copy of the game is required.')}</p>
  ${modRoot?'<div class="modPath">'+L('当前目录','Folder')+'　<b>'+safeMod(modRoot)+'</b></div>':''}
  <div class="row">${btn(label,'modFolder','primary',locked)}${modHandle?btn(L('重新读取','Reload folder'),'modRefresh','ghost',locked):''}${btn(L('全部卸载','Unmount all'),'modClear','ghost',locked||!packs.length)}</div>
  <small>${race?L('请先退出当前赛事。','Leave the current event first.'):modBusy?L('正在检查文件…','Checking files…'):safeMod(modNote)||L('重新打开游戏时请再选择目录，之前的勾选会自动恢复。','Choose the folder again after reopening. Previous selections will be restored.')}</small>`;
@@ -454,11 +458,11 @@ function modPage(){
 async function scanMods(files){
  const root=files.filter(f=>!f.webkitRelativePath||f.webkitRelativePath.split('/').length===2);
  let found=[],seen=new Set();
- for(let f of root.filter(f=>/\.(map|car)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))){
+ for(let f of root.filter(f=>/\.(map|car|gpx)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))){
   try{
    let pack=readPackage(f.name,await f.text()),key=pack.type+':'+pack.id;
    if(seen.has(key))modIssue('duplicate id');seen.add(key);found.push(pack)
-  }catch(e){found.push({type:f.name.slice(-3).toLowerCase(),file:f.name,name:L('文件无效','Invalid file'),slot:0,invalid:String(e.message).slice(0,118)})}
+  }catch(e){found.push({type:/\.car$/i.test(f.name)?'car':'map',file:f.name,name:L('文件无效','Invalid file'),slot:0,invalid:String(e.message).slice(0,118)})}
  }
  return found
 }
@@ -469,7 +473,7 @@ async function readModFolder(files,name,dir=null){
   // Read only package text in the top level of the user-selected directory.
   if(dir){
    files=[];
-   for await(let h of dir.values())if(h.kind=='file'&&/\.(map|car)$/i.test(h.name))files.push(await h.getFile())
+   for await(let h of dir.values())if(h.kind=='file'&&/\.(map|car|gpx)$/i.test(h.name))files.push(await h.getFile())
   }
   let found=await scanMods(files);
   if(race||page!='settings')return;
@@ -479,7 +483,7 @@ async function readModFolder(files,name,dir=null){
   for(let p of packs)if(!p.invalid&&prefs[p.key]){
    try{applyPack(p,true,prefs[p.key])}catch(e){p.invalid=e.message}
   }
-  modNote=found.length?L('已发现 ','Found ')+found.length+L(' 个文件',' files'):L('目录顶层没有 .map 或 .car 文件','No .map or .car files at the top level');
+  modNote=found.length?L('已发现 ','Found ')+found.length+L(' 个文件',' files'):L('目录顶层没有 .map、.gpx 或 .car 文件','No .map, .gpx or .car files at the top level');
   persist()
  }catch(e){modNote=L('未能打开目录，请重新选择。','Cannot read this folder. Choose it again.')}
  finally{modBusy=false;if(page=='settings')renderUI(true)}

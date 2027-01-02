@@ -4,7 +4,7 @@ function driver(c,a={...assists},s=0,x=0){
  const q=config(c);return {q,c,a,s,x,branch:0,join:0,metres:0,prevS:s,prevX:x,h:0,prevH:0,slide:slideState(),guide:guidance(),v:0,u:0,yaw:0,ax:0,ay:0,pitch:0,roll:0,steer:0,
  rpm:q.e.idle||0,n:q.mt?0:q.g.eDrive&&a.autoShift?2:1,fromN:0,mode:q.mt?'N':'D',gearT:0,gearHold:0,nitro:q.nos?.duration||0,spray:0,retard:0,downforce:0,fade:1,clSlip:0,clTemp:36,cv:q.t.ratios[0],cl:0,stall:false,stallT:0,boost:0,
  gas:0,brake:0,launch:false,temp:q.ev?30:76,bt:26,et:29,bTemp:35,soc:1,regen:0,torque:0,slip:0,spinSlip:0,
- wheels:Array.from({length:4},()=>({rot:0,omega:0,z:0,dz:0,slip:0,angle:0,load:0})),
+ ...motionState(q,c),
  startWear:{...c.damage},damage:{...c.damage},crush:[...(c.crush||[0,0,0,0])],air:1,breathing:1,alt:0,flash:0,alert:'',alertT:0,impact:0,clean:true,stuck:0,lap:0,cp:1,lastLap:0,fast:Infinity,finished:false,done:Infinity,limp:false,alive:true,record:[],passes:new Set(),overtakes:0,grace:0,bump:0,rot:0,prevRot:0,inp:emptyInput()}
 }
 function warn(b,str,sec=1.6){b.alert=str;b.alertT=sec}
@@ -21,11 +21,11 @@ function crashLoad(vel){
 // Local impact faces in the order used by the shell shader.
 function hit(b,vel,side=1,police=false,previous=0,face=side?(b.x<0?2:3):0){
  let amount=(crashLoad(vel)-crashLoad(previous))/b.q.f.safe;
- b.impact=max(b.impact,abs(vel));if(amount<.14)return;b.clean=false;
+ b.impact=max(b.impact,abs(vel));if(amount<.14)return;b.clean=false;bodyImpulse(b,face,abs(vel)-abs(previous));
  b.crush[face]=min(100,b.crush[face]+amount);b.face=face;
  if(amount>1){b.flash=.42;b.strike=min(1,amount/30);b.hitS=b.s;b.hitX=b.x;b.hitH=b.h;b.hitBranch=b.branch}
  for(let [k,m] of [['body',1],['sus',side?.72:.29],['tyre',.38],['brk',.17],['cool',side?.26:face===1?.18:.88],['eng',side?.19:face===1?.12:.59],['box',.27],...(b.q.ev?[['bat',.42],['ecu',.36]]:b.q.e.turbo?[['turbo',.28]]:[])])harm(b,k,m*amount);
- if(b.damage.body>=99.9&&!b.dir){b.alive=false;b.v=b.u=0}
+ if(b.damage.body>=99.9){b.alive=false;b.v=b.u=0}
  warn(b,(police?'警车接触':'碰撞')+'  ·  车体损伤 '+(b.damage.body||0).toFixed(1)+'%',1.1)
 }
 function selectGear(b,key){
@@ -68,7 +68,7 @@ function resetHandling(b){
 function respawn(b,road){
  if(b.pitting||!b.alive)return;
  let x=resetLine(road,b);
- resetHandling(b);
+ resetHandling(b);settleBody(b);
  Object.assign(b,{bump:0,impact:0,x,u:0,v:0,h:0,prevH:0,prevX:x,prevS:b.s,yaw:0,steer:0,stall:false,stallT:0,n:b.q.mt?0:b.q.g.eDrive&&b.a.autoShift?2:1,gearHold:0,gearT:0,fromN:0,mode:b.q.mt?'N':'D',rpm:b.q.e.idle||0,grace:2,stuck:0,clean:false});
  for(let w of b.wheels)w.omega=0
 }
@@ -171,6 +171,7 @@ function spin(b,dt){
   if(!b.soc)powerLoss=0;
   raw=min(raw,min(t.discharge,q.bat.max)*eff*9550/max(1,rpm));
  }else{
+  if(!b.fuel)powerLoss=0;
   powerLoss*=sat((146-b.temp)/22,.26,1);
   powerLoss*=1-b.clSlip;
  }
@@ -183,7 +184,8 @@ function spin(b,dt){
  }
  if(overlap)tr*=1-.67*sin(PI*handoff);
  if(abs(tr)>g.limit){harm(b,'box',dt*5*(abs(tr)/g.limit-1));warn(b,'扭矩超载 · 变速箱磨损',.45)}
- if(b.gearT>0&&type=='AMT')tr=-18;
+ if(!ev)fuelBurn(b,tr,rpm,dt);
+  if(b.gearT>0&&type=='AMT')tr=-18;
  if(!ev&&type=='AT'&&coupled<2000)tr*=1+sat(1-coupled/2000)*.55;
  if(!ev&&engaged)tr*=manual?1:max(.58,b.cl);
  let effGear=gearEfficiency(g,b.n);
@@ -221,13 +223,14 @@ function spin(b,dt){
 }
 const straight={width:8,mu:1,wet:0,rough:0,sample:()=>({k:0,grade:0})};
 function step(b,road=straight,dt=DT){
- let {q,a,inp:i,damage:d}=b,{mass:m,t,f}=q;
+ let {q,a,inp:i,damage:d}=b,{t,f}=q;
+ let m=b.runningMass=q.mass+b.fuel*.745;
  b.prevS=b.s;b.prevX=b.x;b.prevH=b.h;b.prevRot=b.rot;
  b.alertT-=dt;b.impact=max(0,b.impact-26*dt);b.grace-=dt;
- let p=road.sample(b.s,b.branch),v=abs(b.v),off=max(0,abs(b.x)-(p.w||road.width)-(b.x>0?p.R||0:p.L||0)+.85),skin=roadSkin[p.skin||0],rough=(off>0?1:road.rough+skin[3]),
+ let p=road.sample(b.s,b.branch),v=abs(b.v),off=max(0,abs(b.x)-(p.w||road.width)-(b.x>0?p.R||0:p.L||0)+.85),skin=roadSkin[p.skin||0],rough=(off>0?(road.mod&&off<road.mod.shoulder+.84?.28:1):road.rough+skin[3]),
     limit=.56/(1+v*v*.0052);
  atmosphere(b,(road.altitude||0)+(p.y||0));
- b.flash=max(0,b.flash-dt);
+ localAir(b,p,road);b.flash=max(0,b.flash-dt);
  let drift=beginSlide(b,dt),safe=speedAid(b,road,p,dt);
  let brake=max(i.brake,b.guide.braking),gas=i.gas*sat((safe-b.v+.25)/1.3);
  b.gas=brake||!gas?0:gas===1?1:near(b.gas,gas,dt*11);
@@ -240,12 +243,15 @@ function step(b,road=straight,dt=DT){
  if(d.sus>65)bias+=.004*(sign(bias)||1);
  b.grade=p.grade;
  b.downforce=.612*b.air*q.wing*v*v*(1-.006*b.crush[1]);
- let weight=m*9.81,cg=.46+(t.ride-120)*.001,front=sat(.51+(q.front-.5)*.09-b.ax*cg/(f.wb*9.81),.25,.76),
-  grip=q.mu*road.mu*skin[2]*(t.rubber==1?(road.wet?.83:1.09):t.rubber==2?(road.wet?1.23:.92):1)*(off>.85?.57:1),
+ let weight=m*9.81,cg=.46+(t.ride-120)*.001,front=sat(.51+(q.front-.5)*.09,.40,.61),
+  wetGrip=(b.climate?.rain??road.wet)>.12,
+  grip=q.mu*road.mu*skin[2]*(t.rubber==1?(wetGrip?.83:1.09):t.rubber==2?(wetGrip?1.23:.92):1)*(off>.85?(road.mod&&off<road.mod.shoulder+.85?.81:.57):1),
   raceBrakes=q.brake>1,hotBrake=ease((b.bTemp-(raceBrakes?435:302))/(raceBrakes?310:260)),
   fade=(1-.66*hotBrake)*(1-.003*(d.brk||0)-.39*ease(((d.brk||0)-54)/46)),
   stop=b.brake*weight*1.22*q.brake*fade,frictionPower=0;
- b.fade=fade;grip*=1-.0012*(d.tyre||0)-.12*ease(((d.tyre||0)-43)/41);
+ b.fade=fade;grip*=1-.00046*(d.tyre||0)-.09*ease(((d.tyre||0)-43)/41);
+ let support=suspension(b,p,rough,m,weight,front,dt);
+ for(let j=0;j<4;j++)tyreCapacity(b,p,j,grip,weight,dt);
  // Motor current can be metered before a short reduction overwhelms the
  // driven axle. Traction limits still come from tyre grip and weight transfer.
  if(q.g.eDrive){
@@ -253,24 +259,22 @@ function step(b,road=straight,dt=DT){
   b.motorGrip=capacity*weight*grip
  }
  let force=spin(b,dt),dx=0,dy=0,moment=0,slip=0,spinSlip=0;
- let loadShift=b.ay*cg/15.4,steered=sat(b.steer+bias,-.6,.6), wheelSpin=0;
+ axleDrive(b,force);
+ let steered=sat(b.steer+bias,-.6,.6),wheelSpin=0;
  for(let j=0;j<4;j++){
   let fore=j<2,side=j%2?1:-1,w=b.wheels[j],z=(fore?.49:-.51)*f.wb,x=side*.78,
-    frac=(fore?front:1-front),rollShare=fore?.48+(t.bar-20)*.005:.52-(t.bar-20)*.005;
-  let zroad=rough*(.015*sin(b.s*1.3+z)+.012*sin(b.s*.62+x));
-  let F=(zroad-w.z)*t.spring*1000-w.dz*t.damp*q.damper*1000*(1-.005*(d.sus||0));
-  w.dz+=dt*F/(m*.25);w.z+=dt*w.dz;
-  w.load=sat(weight*(.5*frac-side*loadShift*rollShare)+F+b.downforce*(fore?.09:.41),weight*.03,weight*.69);
-  let delta=fore?steered:0,co=cos(delta),si=sin(delta),vz=b.v-b.yaw*x,vx=b.u+b.yaw*z,long=vz*co+vx*si,lat=vx*co-vz*si;
-  const gripLimit=w.load*grip*(d.tyre>76?(j==(b.crush[3]>b.crush[2]?1:0)?.24:.76):1)*sat(1.1-w.load/weight*.4,.8,1.04);
+    gripLimit=max(.01,w.limit);
+  let delta=(fore?steered/(1-.78*side*steered/f.wb):0)-side*t.toe*PI/180;
+  w.steer=delta;
+  let co=cos(delta),si=sin(delta),vz=b.v-b.yaw*x,vx=b.u+b.yaw*z,long=vz*co+vx*si,lat=vx*co-vz*si;
   let share=fore?q.front:1-q.front;
-  let drive=force*share*.5*(fore?1:1-drift.lock),braking=stop*(fore?t.balance/100:1-t.balance/100)*.5;
+  let drive=w.drive*(fore?1:1-drift.lock),braking=stop*(fore?t.balance/100:1-t.balance/100)*.5;
   if(a.abs&&braking)braking=min(braking,gripLimit*.95);
   frictionPower+=min(gripLimit,braking)*abs(long);
   if(!fore)braking+=weight*.38*drift.lock;
   let spinTarget=drive-sat(long*m*.25/dt+drive,-braking,braking),norm=max(3,abs(long));
   let linear=sin(sat(spinTarget/gripLimit,-1.46,1.46));
-  let error=spinTarget-gripLimit*sat(spinTarget/gripLimit,-1,1);
+  let error=spinTarget-gripLimit*sat(spinTarget/gripLimit,-1,1)+w.free*sat(1-w.load/(weight*.21));
   w.omega=long/q.r+mix(w.omega-long/q.r,(linear*.105*norm+error*.002)/q.r,min(1,dt*42));
   if(braking>gripLimit*1.15&&abs(long)>.1&&!a.abs||!fore&&drift.lock>.68)w.omega=0;
   w.slip=(w.omega*q.r-long)/norm;w.angle=atan2(lat,norm);w.rot+=dt*w.omega;
@@ -278,9 +282,13 @@ function step(b,road=straight,dt=DT){
   if(share>0&&(fore||!drift.lock))spinSlip=max(spinSlip,w.slip*(b.n<0?-1:1));
   slip=max(slip,abs(w.slip));wheelSpin=max(wheelSpin,abs(w.angle));
   let fx=sat(spinTarget,-gripLimit,gripLimit)*(1-sat((abs(w.slip)-.16)*.27,0,.23)),
-    fy=-w.angle*gripLimit*9.9*f.rig*sat(norm/4,.2,1);
+    fy=-w.angle*gripLimit*10.4*f.rig*sat(norm/4,.2,1)+side*w.camber*.005*gripLimit*sat(v/4);
+  // Relaxation length in metres, saturated combined slip, no forces in flight.
+  let relax=1-exp(-dt*max(6,norm)/(.18+.055*sat(w.load/weight*3)));
+  fy=w.latForce=mix(w.latForce,fy,relax);
   fy=sat(fy,-abs(lat)*m*.167/dt,abs(lat)*m*.167/dt);
   let ellipse=max(1,hypot(fx,fy)/gripLimit);fx/=ellipse;fy/=ellipse;
+  if(w.load<1){fx=fy=w.latForce=0}
   if(!fore&&(drift.lock||drift.factor))fy*=1-mix((a.esc?.31:.14)*drift.factor*drift.tail,.91,ease(drift.lock));
   let L=fx*co-fy*si,B=fy*co+fx*si;dx+=L;dy+=B;moment+=B*z-L*x
  }
@@ -292,18 +300,19 @@ function step(b,road=straight,dt=DT){
  if(v>4)harm(b,'tyre',dt*v*(.00018+.00020*sat(abs(b.ay)/9)+.00047*sat(wheelSpin*6))*(t.rubber==1?1.24:1));
  b.slip=slip;b.spinSlip=spinSlip;b.squeal=max(slip,wheelSpin*1.45);
  if(b.squeal>.3&&v>4)harm(b,'tyre',dt*min(.52,b.squeal*.14));
- if(off>0&&v>6){
+ if(off>(road.mod?.shoulder??0)&&v>6){
   b.clean=false;harm(b,'sus',dt*((off>.75?.52:.13)+max(0,110-t.ride)*.022));harm(b,'tyre',dt*.12)
  }
  if(rough>.22&&off<=0&&v>17)harm(b,'sus',dt*.03);
- let resistance=(.0115+(t.width-215)*.00004+rough*.016+(d.tyre>76?.051:0))*weight+.612*b.air*q.cd*v*v*(1+.003*(d.body||0)+.002*b.crush[0]);
- dx-=sat(b.v*m/dt,-resistance,resistance)+p.grade*weight*cos(b.h);
+ let resistance=(.0115+(t.width-215)*.00004+rough*.016+(d.tyre>76?.051:0)+min(5,b.film)*.0011)*min(weight,support)+.612*b.air*q.cd*v*v*(1-.32*b.draft)*(1+.003*(d.body||0)+.002*b.crush[0]);
+ dy+=.612*b.air*b.wind*(abs(b.wind)+.38*v)*1.94;
+ dx-=sat(b.v*m/dt,-resistance,resistance)+(b.airborne?0:p.grade*weight*cos(b.h));
  let camber=p.bank||0;
- dx+=weight*camber*sin(b.h);dy+=weight*(camber*cos(b.h)+p.grade*sin(b.h));
+ if(!b.airborne){dx+=weight*camber*sin(b.h);dy+=weight*(camber*cos(b.h)+p.grade*sin(b.h))}
  b.surface=p.skin||0;
  b.ax=mix(b.ax,dx/m,.16);b.ay=mix(b.ay,dy/m,.16);
- b.yaw+=dt*(moment/(m*f.wb*f.wb*.218)-b.yaw*(a.esc?1.25-drift.factor*.55:.2+drift.factor*.5)+slideAssist(b,v,grip));
- if(a.esc){let cap=12/max(4,v)+drift.factor*.83;b.yaw=near(b.yaw,sat(b.yaw,-cap,cap),dt*2.2)}
+ b.yaw+=dt*(moment/(m*f.wb*f.wb*.218)+(b.airborne?0:-b.yaw*(a.esc?1.25-drift.factor*.55:.2+drift.factor*.5)+slideAssist(b,v,grip)));
+ if(a.esc&&!b.airborne){let cap=12/max(4,v)+drift.factor*.83;b.yaw=near(b.yaw,sat(b.yaw,-cap,cap),dt*2.2)}
  b.yaw=sat(b.yaw,-2.4,2.4);
  let oldV=b.v;
  b.v+=dt*(dx/m+b.yaw*b.u);b.u+=dt*(dy/m-b.yaw*oldV-(a.esc?1.05-.91*drift.factor:.13)*b.u);
@@ -314,11 +323,11 @@ function step(b,road=straight,dt=DT){
  b.rot+=b.v*dt/q.r;
  let ds=dt*(b.v*cos(b.h)-b.u*sin(b.h))/max(.55,1-b.x*p.k);
  b.s+=ds/(p.m||1);b.metres+=hypot(b.u,b.v)*dt;b.x+=dt*(b.v*sin(b.h)+b.u*cos(b.h));b.h=ang(b.h+b.yaw*dt-p.k*ds);
- b.pitch=mix(b.pitch,sat(b.ax*.19/t.spring,-.065,.065),.085);b.roll=mix(b.roll,sat(-b.ay*.29/(t.bar+t.spring),-.09,.09),.09);
+ if(b.dir)b.branch=0;
  if(road!==straight){
-  road.crossing(b);
-  let surface=road.sample(b.s,b.branch),edgeX=surface.w+verge+(b.x>0?surface.R:surface.L);
-  let bound=edgeX-1.05*abs(cos(b.h))-2.26*abs(sin(b.h))-.13;
+  if(!b.dir)road.crossing(b);
+  let surface=road.sample(b.s,b.branch),edgeX=surface.w+(surface.margin??verge)+(b.x>0?surface.R:surface.L);
+  let bound=max(0,edgeX-1.05*abs(cos(b.h))-2.26*abs(sin(b.h))-.13);
   if(abs(b.x)>bound){
    let edge=sign(b.x),speed=abs(b.u*cos(b.h)+b.v*sin(b.h));
    if(speed>1.1&&b.bump<=0){hit(b,speed,1,false,0,edge*cos(b.h)<0?2:3);b.bump=.33}
@@ -327,8 +336,8 @@ function step(b,road=straight,dt=DT){
   }
   b.bump-=dt
  }
- b.alive=!(d.eng>=99.9||d.body>=99.9||d.box>=99.9||q.ev&&(d.bat>=99.9||d.ecu>=99.9||!b.soc&&v<.4));
- if(!b.alive)b.v=b.u=0;
+ b.alive=!(d.eng>=99.9||d.body>=99.9||d.box>=99.9||(q.ev?(d.bat>=99.9||d.ecu>=99.9||!b.soc&&v<.4):!b.fuel&&v<.4));
+ if(!b.alive)b.v=b.u=b.yaw=0;
  logSlide(b,dt)
 }
 // Full-load upshift at the wheel-force crossover, with a small limiter margin.

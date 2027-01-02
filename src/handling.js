@@ -70,7 +70,15 @@ function steerAid(b,road,p,limit,dt){
  let heading=k*.61*(v*v/corner-.5*wb);
  let angle=b.h-.72*heading+.28*atan2(b.u,max(5,v));
  let err=aim-b.x,offset=sat(err,-2.8,2.8)*mix(.22,1,ease(abs(err)/.48));
- let correction=2*offset/(look*look)-(2.4+1.25*ease(v/28))*angle/look;
+ if(g.state==='inertia'){
+   // Integrate residual drift in the tangent frame, including gusts and
+   // camber. Forget the correction when the driver steers or changes mode.
+   let lateral=b.u*cos(b.h)+v*sin(b.h);
+   g.trim=g.blend<=dt*2.41?0:sat((g.trim||0)*exp(-dt*.42)+lateral*dt,-1.25,1.25);
+   angle=mix(angle,atan2(lateral,max(5,v)),.64);
+   offset=-.82*g.trim
+  }
+  let correction=2*offset/(look*look)-(2.4+1.25*ease(v/28))*angle/look;
  let help=wb*(k*(1+.003*v)+correction)-.083*(b.yaw-v*k);
  let bound=limit*(.43+.14*ease((abs(k)-.005)/.01));
  return sat(help,-bound,bound)*ease(g.blend)

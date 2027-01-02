@@ -13,13 +13,17 @@ const skies=[
 ];
 function skyDraw(id,studio=false){
  gl.uniform1i(loc.opposing,!studio&&twoWay(world?.road.id??id));gl.uniform1i(loc.strip,!studio&&!!world?.road.strip);
- let custom=!studio&&world?.road.mod;
+ let custom=!studio&&world?.road.mod,env=custom?.environment;
+ gl.uniform1i(loc.unmarked,custom?.lines===false);
+ gl.uniform1f(loc.relief,env?.relief??1);
+ gl.uniform3fv(loc.leaves,env?.foliage==null?[-1,0,0]:rgb(env.foliage));
+ gl.uniform3fv(loc.surfaceColor,env?.pavement==null?[-1,0,0]:rgb(env.pavement));
  let [top,bot,sun,night]=custom?.sky||skies[id];gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.uniform1i(loc.studio,studio);gl.uniform1f(loc.time,showTime);gl.uniform1f(loc.level,quality);
- gl.uniform1f(loc.night,night);gl.uniform1f(loc.fogdist,studio?162:range*(id==3||id==7?.78:1));
- gl.uniform1f(loc.biome,id);gl.uniform1f(loc.wet,studio?0:world?.road.wet??roads[id].wet);
+ gl.uniform1f(loc.night,night);gl.uniform1f(loc.fogdist,studio?162:range*(env?.fog??1)*(id==3||id==7?.78:1));
+ gl.uniform1f(loc.biome,id);gl.uniform1f(loc.wet,studio?0:race?.rain??world?.road.wet??roads[id].wet);
  gl.uniform3fv(loc.skycol,rgb(top));gl.uniform3fv(loc.horizon,rgb(bot));gl.uniform3fv(loc.suncol,rgb(sun));
- gl.uniform3fv(loc.lightDir,unit(studio?[-.4,.88,.63]:[.51,[.6,.25,.45,.18,.21,.35,.38,.59,.24,.16][id],.9]));
+ gl.uniform3fv(loc.lightDir,unit(studio?[-.4,.88,.63]:[.51,env?.sun??[.6,.25,.45,.18,.21,.35,.38,.59,.24,.16][id],.9]));
  if(!studio)setRidges(id)
 }
 function backdrop(){
@@ -138,11 +142,12 @@ function groundField(road){
   let peak=passes[id]?22+11*cos(X*.17-Z*.052):id==1||id==5?3:10;
   return mix(mix(h(i,j),h(i+1,j),s),mix(h(i,j+1),h(i+1,j+1),s),t)-(passes[id]?28:12)+sin(X*.17+Z*.24)*peak*.68+cos(X*.12-Z*.19)*peak
  }
- for(let j=0;j<road.pts.length;j++){
-  let p=road.pt(j);for(let a of p.alt?[p,p.alt]:[p]){
+ // Excavate the start grid and runout as well as the timed route.
+ for(let j=road.point?-24:0;j<road.pts.length+(road.point?17:0);j++){
+  let s=j*road.seg,p=j<0||j>=road.pts.length?{...road.sample(s),s:sat(s,0,road.len)}:road.pt(j);for(let a of p.alt?[p,p.alt]:[p]){
    let u=round(a.x/step),v=round(a.z/step),gx=floor(a.x/36),gz=floor(a.z/36),k=key(gx,gz);
    if(!rows.has(k))rows.set(k,[]);rows.get(k).push(a);
-   let rad=j%3?3:9,edge=a.w+verge+max(a.L,a.R);
+   let rad=j%3?(road.mod?.buffer?5:3):9,edge=a.w+(a.margin??verge)+max(a.L,a.R);
    let bridge=['A','B','V'].includes(a.zone);
    for(let dx=-rad;dx<=rad;dx++)for(let dz=-rad;dz<=rad;dz++){
     let X=u+dx,Z=v+dz,x=X*step-a.x,z=Z*step-a.z,d=sqrt(x*x+z*z)-edge;
@@ -191,7 +196,7 @@ function groundField(road){
   let X=floor(x/36),Z=floor(z/36),n=ceil((r+24)/36);
   for(let i=X-n;i<=X+n;i++)for(let j=Z-n;j<=Z+n;j++){
    let list=rows.get(key(i,j));if(!list)continue;
-   for(let p of list)if((p.x-x)**2+(p.z-z)**2<(r+p.w+verge+max(p.L,p.R)+2.55)**2)return false
+   for(let p of list)if((p.x-x)**2+(p.z-z)**2<(r+p.w+(p.margin??verge)+max(p.L,p.R)+2.55)**2)return false
   }return true
  }
  // Interpolate the same triangles used for terrain rendering.
@@ -202,14 +207,14 @@ function groundField(road){
  return {tile,clear,ground,plan:wayPlan(road),...reserveSites(road.root||road,clear,ground)}
 }
 function sector(road,start,end,field){
- let id=terrainId(road.id),g=new Geo(),ins=[],len=road.seg,city=id==1||id==5,arid=id==4||id==6||id==9;
+ let env=road.mod?.environment,id=terrainId(road.id),g=new Geo(),ins=[],len=road.seg,city=id==1||id==5,arid=id==4||id==6||id==9;
  let gt=skies[id][4],rock=skies[id][5],branchMid,span=0;
  function segment(p,q,j,alt=false){
   const rng=randGen(62631+j*379+id*188+alt*9031),s=p.s,h=p.h,w=p.w,zone=p.zone;
   let bridge=zone=='B'||zone=='V'||alt,tunnel=zone=='T',f=p.f;
   const P=(x,y=0,a=p,z=0)=>[a.x+x*cos(a.h)+z*sin(a.h),a.y+y-a.bank*x+z*a.grade,a.z-x*sin(a.h)+z*cos(a.h)],
    B=(x,y,z,wide,hi,long,col,m=0,a=0)=>g.box(...P(x,y,p,z),wide,hi,long,col,m,h+a),
-   edge=(a,side)=>side*(a.w+verge+(side>0?a.R:a.L)),
+   edge=(a,side)=>side*(a.w+(a.margin??verge)+(side>0?a.R:a.L)),
    belt=(x,y,X,Y,col,m=0,dx=x,dX=X)=>g.quad(P(x,y),P(X,Y),P(dX,Y,q),P(dx,y,q),col,m,[[y,s],[Y,s],[Y,s+len],[y,s+len]]);
   let A=edge(p,-1),D=edge(p,1),A2=edge(q,-1),D2=edge(q,1);
   if(q.f&&!p.f&&q.alt||p.f&&!q.f&&p.alt){
@@ -229,17 +234,24 @@ function sector(road,start,end,field){
    let count=road.strip?2:alt?-a.lanes:a.lanes+(gore?8:0);
    g.vert(vs[i],n,[a.w,count,tunnel?-40:i>1?aq:ap],p.skin?29+p.skin:5,[xx[i],alt?a.travel:s+(i>1?len:0)])
   }
-  if(!alt&&(j==round(road.start/len)||!road.root&&road.laps==1&&round(road.lapLen/len)==j)){
-   g.quad(P(-w,.018),P(w,.018),P(w,.018,q),P(-w,.018,q),0xffffff,18,[[-w,0],[w,0],[w,len],[-w,len]]);
+  if(!alt&&road.mod?.buffer){
    for(let side of [-1,1]){
-    B(side*(w+1.98),3.5,0,.53,7,.66,0x363e49);B(side*(w+1.98),2.16,0,.59,3,.69,0xff4d0e)
+    const u=side*(p.w+road.mod.shoulder),v=side*(q.w+road.mod.shoulder),d=side*road.mod.buffer;
+    belt(u,.018,u+d,.018,env.runoff??0xa08968,19,v,v+d)
    }
-   B(0,6.57,0,2*w+4.7,1.83,.84,0x18202c);B(0,5.61,0,2*w+4.7,.105,.91,0xff5a1f,4);
-   let ww=min(4.34,w+.51);
-   g.label(P(-ww,7.35,p,-.44),P(ww,7.35,p,-.44),P(ww,5.87,p,-.44),P(-ww,5.87,p,-.44),7);
-   if(w>6)for(let d of [-1,1])for(let k=0;k<3;k++)B(d*(4.93+k*.6),6.62,-.46,.34,1.04,.05,0xff591a,4)
   }
- if(!road.root&&!road.strip&&!id&&j>road.pts.length-17&&j%3==0)for(let d of [-1,1]){
+  if(!alt&&(j==round(road.start/len)||!road.root&&road.laps==1&&round(road.lapLen/len)-Number(road.point)==j)){
+   const gateWidth=w+max(0,(p.margin??verge)-verge);
+   g.quad(P(-gateWidth,.018),P(gateWidth,.018),P(gateWidth,.018,q),P(-gateWidth,.018,q),0xffffff,18,[[-gateWidth,0],[gateWidth,0],[gateWidth,len],[-gateWidth,len]]);
+   for(let side of [-1,1]){
+    B(side*(gateWidth+1.98),3.5,0,.53,7,.66,0x363e49);B(side*(gateWidth+1.98),2.16,0,.59,3,.69,0xff4d0e)
+   }
+   B(0,6.57,0,2*gateWidth+4.7,1.83,.84,0x18202c);B(0,5.61,0,2*gateWidth+4.7,.105,.91,0xff5a1f,4);
+   let ww=min(4.34,gateWidth+.51);
+   g.label(P(-ww,7.35,p,-.44),P(ww,7.35,p,-.44),P(ww,5.87,p,-.44),P(-ww,5.87,p,-.44),7);
+   if(gateWidth>6)for(let d of [-1,1])for(let k=0;k<3;k++)B(d*(4.93+k*.6),6.62,-.46,.34,1.04,.05,0xff591a,4)
+  }
+ if(!road.mod&&!road.root&&!road.strip&&!id&&j>road.pts.length-17&&j%3==0)for(let d of [-1,1]){
    B(d*2.55,.018,.7,2.55,.008,.135,0xffffff);B(d*2.55-1.22,.018,.35,.105,.008,.74,0xffffff);B(d*2.55+1.22,.018,.35,.105,.008,.74,0xffffff)
   }
   if(road.strip&&s<road.finish&&j%10==1)for(let side of [-1,1]){
@@ -401,27 +413,32 @@ function sector(road,start,end,field){
     for(let k=0;k<floor(count+rng());k++){
      let x=side*(w+(cliff?15:6)+rng()*(dry?23:54)),size=(.47+rng()*1.21)*(dry?.43:kind=='tea'?.69:dense?1.14:1);
      if(!safe(x,3.75*size)||road.pt(j-6).zone=='T'||road.pt(j+6).zone=='T')continue;
-     ins.push(...P(x,baseY(x)-.15),size)
+     if(env?.trees!=='none'&&(!env||env.density>=1||rng()<env.density))ins.push(...P(x,baseY(x)-.15),size)
     }
    }
    if(!cliff&&side==1&&id!=0&&id!=5&&id!=1&&j%12==2&&!p.f&&!p.apron&&abs(p.k)<.005){
-    let x=w+4.45;
+    let x=w+(p.margin??verge)-verge+4.45;
     if(!safe(x,.62))continue;
     B(x,1.5,0,.214,13.66,.214,0x796753,19);B(x,7.78,0,2.71,.15,.15,0x5d4e3d);
     let a=road.pt(j+12);
     for(let k of [-1,1])B(x+k,8,0,.138,.44,.136,0x636a73,3);
     if(!a.f&&!a.apron&&!a.zone&&abs(a.k)<.005)for(let k of [-1,1]){
-     let l=P(x+k,8.14),r=P(a.w+4.45+k,8.14,a),m=add(blend(l,r,.5),[0,-.74,0]);
+     let l=P(x+k,8.14),r=P(a.w+(a.margin??verge)-verge+4.45+k,8.14,a),m=add(blend(l,r,.5),[0,-.74,0]);
      g.tube(l,m,.026,0x353841,0,3);g.tube(m,r,.026,0x353841,0,3)
     }
    }
   }
  }
+ if(road.point){
+  if(start===0)roadEnd(g,road,false);
+  if(end>=road.pts.length-1&&start<road.pts.length-1)roadEnd(g,road,true);
+  end=min(end,road.pts.length-1)
+ }
  for(let j=start;j<end;j++){
   let p=road.pt(j),q=road.pt(j+1);segment(p,q,j);
   if(p.alt&&q.alt){segment(p.alt,q.alt,j,true);span=max(span,hypot(p.alt.x-p.x,p.alt.z-p.z))}
  }
- return {mesh:g.upload(),trees:ins.length?plant(treeStyle(id,road.pt(start),start,road.id)).upload(ins):null,mid:road.pos((start+end)*len/2),radius:(end-start)*len*.58+92+span}
+ return {mesh:g.upload(),trees:ins.length?plant(({pine:3,snow:8,broadleaf:1,palm:2})[env?.trees]??treeStyle(id,road.pt(start),start,road.id)).upload(ins):null,mid:road.pos((start+end)*len/2),radius:(end-start)*len*.58+92+span}
 }
 function buildWorld(road){
  if(world?.road==road)return;
@@ -430,7 +447,7 @@ function buildWorld(road){
   for(let t of world.tiles.values())release(t.mesh)
  }
  let field=groundField(road),chunks=[];loadBoards(field.plan);
- for(let i=0;i<road.pts.length;i+=32){
+ for(let i=0;i<road.pts.length-Number(road.point);i+=32){
   let end=min(i+32,road.pts.length),mid=road.pos((i+end)*.5*road.seg),r=0;
   for(let j=i;j<end;j++){
    let p=road.pt(j);if(p.alt)r=max(r,hypot(p.alt.x-p.x,p.alt.z-p.z))
@@ -575,8 +592,8 @@ function rearMirror(r,O,h,grade,roll){
  gl.uniform1f(loc.fogdist,range);
  let shadows=[];
  for(let b of r.all){
-  if(b===r.me||b.removed||b.finished||b.wait||b.pitting||abs(roadGap(r.me.s,b.s,r.road.len))>230)continue;
-  let p=r.road.sample(b.s,b.branch),o=r.road.pos(b.s,b.x,.025,b.branch);
+  if(b===r.me||b.removed||b.finished||b.wait||b.pitting||abs(roadGap(r.me.s,b.s,r.road.point?0:r.road.len))>230)continue;
+  let p=r.road.sample(b.s,b.branch),o=r.road.pos(b.s,b.x,.025+b.heave,b.branch);
   if(!visible(o))continue;
   let heading=p.h+b.h,slope=p.grade*cos(b.h)-p.bank*sin(b.h);
   carDraw(b.c,o,heading,slope+b.pitch,b.roll-p.bank*cos(b.h),b.rot,b.steer,b.brake,b.kind=='cop',true,null,b.crush);
@@ -588,8 +605,10 @@ function rearMirror(r,O,h,grade,roll){
  range=range0;gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,width,height)
 }
 function raceDraw(r,alpha){
+ if(world?.road!==r.road)buildWorld(r.road);
  let {road,me}=r,s=mix(me.prevS,me.s,alpha),x=mix(me.prevX,me.x,alpha),p=road.sample(s,me.branch),
    h=p.h+me.prevH+ang(me.h-me.prevH)*alpha,V=abs(me.v),cabin=opts.camera==2,first=opts.camera>0,shake=sat(me.impact/22)*.051*sin(showTime*118),O=road.pos(s,x,.015,me.branch);
+ O[1]+=me.heave;
  let mat=basis(h,p.grade*cos(h-p.h)-p.bank*sin(h-p.h)+me.pitch,me.roll-p.grade*sin(h-p.h)-p.bank*cos(h-p.h));
  if(cabin){
   let from=add(O,transform(mat,-.36+sat(me.ay*.0017,-.019,.019),1.19+shake*.43,-.224-me.ax*.0016));
@@ -621,7 +640,9 @@ function raceDraw(r,alpha){
   let h=p.h+b.prevH+ang(b.h-b.prevH)*alpha,dist=hypot(...sub(origin,eye));
   if(!first&&b!==me&&dist<3.22)continue;
   let slope=Math.atan(p.grade)*cos(h-p.h)-p.bank*sin(h-p.h),crossFall=-p.bank*cos(h-p.h)-p.grade*sin(h-p.h);
-  contacts.push([origin,h,slope,crossFall]);carDraw(b.c,origin,h,slope+b.pitch,b.roll+crossFall,mix(b.prevRot,b.rot,alpha),b.steer,max(b.brake,b.slide.lock),b.kind=='cop',dist>[34,53,74,91][quality],b.wheels,b.crush)
+  contacts.push([origin.slice(),h,slope,crossFall]);
+  origin[1]+=b.heave;
+  carDraw(b.c,origin,h,slope+b.pitch,b.roll+crossFall, mix(b.prevRot,b.rot,alpha),b.steer,max(b.brake,b.slide.lock),b.kind=='cop',dist>[34,53,74,91][quality],b.wheels,b.crush)
  }
  drawSurroundings();backdrop();for(let k of contacts)shadow(...k);slideParticles(r);
  if(opts.ghost&&r.trial?.pb)drawGhost(r,O);
@@ -642,4 +663,26 @@ function drawGhost(r,O){
  gl.colorMask(false,false,false,false);shell();gl.colorMask(true,true,true,true);
  gl.enable(gl.BLEND);gl.depthMask(false);gl.uniform1f(loc.replay,fade);shell();
  gl.uniform1f(loc.replay,0);gl.depthMask(true);gl.disable(gl.BLEND)
+}
+
+// Tangent extensions carry the grid and stopping area. A linked stage has
+// an open exit, while the last finish is capped with a striped barricade.
+function roadEnd(g,road,finish){
+ let s=finish?road.len:0,dir=finish?1:-1,p=road.sample(s),w=p.w+p.margin;
+ let z=s+dir*(finish?52:78);
+ let A=(x,at,y=0)=>road.pos(at,x,y);
+ const a=min(s,z),b=max(s,z);
+ g.quad(A(-w,a),A(w,a),A(w,b),A(-w,b),road.mod.environment.pavement??0x4f5154,6);
+ for(let d of [-1,1]){
+  let x=w*d;
+  g.quad(A(x,a),A(x,a,.66),A(x,b,.66),A(x,b),0xadb1b2,19);
+  if(road.mod.lines){
+   let u=p.w*d;g.quad(A(u-.067,a,.02),A(u+.067,a,.02),A(u+.067,b,.02),A(u-.067,b,.02),0xe4e3da)
+  }
+ }
+ if(!finish||road.mod.next==null)for(let i=0;i<ceil(w*2);i++){
+  let x=i-w+.5;
+  g.box(...A(x,z,.57),1.02,1.14,.51,i%2?0xf04414:0xf1ebdb,0,p.h);
+  g.box(...A(x,z,1.19),.23,.15,.22,0xff9d24,4,p.h)
+ }
 }

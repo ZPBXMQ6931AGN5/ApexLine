@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Apex Line" xmlns="http://www.topografix.com/GPX/1/1">
+ <trk><name>Fictional Alpine Demo</name><trkseg>
+  <trkpt lat="32.01000" lon="97.22000"><ele>3310</ele></trkpt>
+  <trkpt lat="32.01300" lon="97.22000"><ele>3330</ele></trkpt>
+  <trkpt lat="32.01600" lon="97.22300"><ele>3360</ele></trkpt>
+  <trkpt lat="32.02100" lon="97.22250"><ele>3410</ele></trkpt>
+  <trkpt lat="32.02400" lon="97.22550"><ele>3445</ele></trkpt>
+  <trkpt lat="32.02800" lon="97.22550"><ele>3470</ele></trkpt>
+ </trkseg></trk>
+</gpx>
